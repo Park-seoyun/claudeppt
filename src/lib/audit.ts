@@ -6,12 +6,15 @@
 // 목차
 //   재기          런타임(rt.js)의 audit 이 보이는 요소마다 자리 · 계산된 서식을 준다 (굽지 않아 빠르다)
 //   템플릿        글꼴 · 색 · 글자 위계 · 모서리 · 그림자 · 여백 — 덱의 템플릿 값과 견준다. 가져온 PPTX 덱은 템플릿이 없어 건너뛴다
-//   표현          긴 대시 · 장식 이모지 · 상투어 · 그라데이션 · 글자 그림자 · 긴 글 · 글머리 과다 · 강조색 남발 · 같은 꼴 카드 나열 · 작은 대문자 머리표
-//   배치          쪽 밖으로 넘친 것 · 쪽 제목 자리가 쪽마다 조금씩 다른 것 (덱 전체를 보고 정한다)
+//   표현          긴 대시 · 장식 이모지 · 그라데이션 · 글자 그림자
+//   배치          쪽 밖으로 넘친 것 · 읽기 어려운 명도 대비 · 쪽 제목 자리가 쪽마다 조금씩 다른 것 (덱 전체를 보고 정한다)
 //   Claude 검토   고르면 쪽 그림을 함께 찍어 review.ts 에 넘긴다 — 규칙이 못 보는 것을 짚고, 규칙 결과 가운데 의도한 것을 가린다
 //
 // 짚는 기준은 prompt.ts templateRules 가 Claude 에게 말한 규칙과 같아야 한다 — 말하지 않은 것으로 짚으면 고쳐도 다시 걸린다.
-// 2026.11.26 : 처음 만들었다. 문턱(글 300자 · 글머리 6줄 · 강조색 3곳 · 크기 4가지 · 제목 자리 12~80px)은 실제 덱을 돌려 보며 조정한다
+// 2026.11.26 : 처음 만들었다. 문턱(크기 4가지 · 제목 자리 12~80px)은 실제 덱을 돌려 보며 조정한다
+// 2026.11.30 : 규칙에는 <잰 값이 사실인 것>만 둔다. 상투어 목록 · 글 300자 · 글머리 6줄 · 강조색 3곳 · 같은 꼴 카드 · 영문 대문자 머리표는
+//              기댈 표준이 없는 감이라 Claude 검토(review.ts REVIEW_GUIDE)로 옮겼다 — 개조식 장표처럼 빽빽한 것이 맞는 덱에서 쪽마다 걸려 정작 고칠 것이 묻혔다.
+//              대신 표준(WCAG 2.x 명도 대비)이 있는 대비 검사를 더했다
 import { api, bytesFromB64, join } from "./api";
 import type { Deck, Margins } from "./deck";
 import { ask, offscreen } from "./frames";
@@ -52,10 +55,13 @@ export interface Node {
 	path: number[] | null; tag: string; cls: string;
 	x: number; y: number; w: number; h: number;
 	text: string; tbox: { x: number; y: number; w: number; h: number } | null;
+	/** 문단 글 — 굵게 · 색 바꾼 낱말까지 이어 읽은 블록 요소의 글 (Claude 검토가 읽는다). 블록이 아니면 빈 글 */
+	line: string;
 	font: string; size: number; weight: number;
 	color: string | null; fill: string | null; border: string | null;
 	radius: number; shadow: boolean; tshadow: boolean; gradient: boolean; clip: boolean;
-	upper: boolean; ls: number; li: boolean;
+	/** 글 뒤에 실제로 깔린 바탕색 · 투명도까지 겹친 글자색 (대비 검사). 그림 · 그라데이션 위의 글은 모른다(null) */
+	bg: string | null; ink: string | null;
 }
 
 const BASE = ".claudeppt/audit";
@@ -74,7 +80,7 @@ const mix = (a: RGB, b: RGB, p: number): RGB => [0, 1, 2].map((i) => a[i] * p + 
 function colorCheck(tpl: Template) {
 	const ink = rgb(tpl.ink), paper = rgb(tpl.paper);
 	const bases = [tpl.ink, tpl.accent, ...tpl.palette].map(rgb);
-	const fixed = [ink, paper, ...bases, mix(ink, paper, 0.55), mix(ink, paper, 0.14), mix(ink, paper, 0.05)];
+	const fixed = [ink, paper, ...bases, mix(ink, paper, 0.6), mix(ink, paper, 0.55), mix(ink, paper, 0.14), mix(ink, paper, 0.05)];
 	const ends: RGB[] = [paper, [255, 255, 255], [0, 0, 0], ink];
 	return (hex: string) => {
 		const x = rgb(hex);
@@ -90,11 +96,13 @@ function colorCheck(tpl: Template) {
 	};
 }
 
+/** 명도 대비 (WCAG 2.x) — 1 ~ 21 */
+const lum = (hex: string) => rgb(hex).map((v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }).reduce((s, c, i) => s + c * [0.2126, 0.7152, 0.0722][i], 0);
+export const contrastOf = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+/** 큰 글 — 18pt(24px) 이상 또는 14pt(18.66px) 이상 굵은 글. 쪽은 96dpi 라 pt × 4/3 = px 이다 (PowerPoint 로 나가도 같은 크기) */
+const bigText = (n: Node) => n.size >= 24 || (n.size >= 18.66 && n.weight >= 700);
+
 // ── 말 ──
-// 상투어 — 발표 자료를 AI 가 썼을 때 흔히 끼는 말. 한 낱말만으로 단정하지 않으려고 「고도화」 「핵심」처럼 업무 문서에 흔한 말은 넣지 않았다
-const BUZZ_KO = ["혁신적", "획기적", "시너지", "극대화", "새로운 차원", "패러다임 전환", "게임 체인저", "게임체인저", "한 단계 도약", "최적의 솔루션", "새로운 지평", "미래를 선도", "무한한 가능성", "놀라운 성과", "완벽한 솔루션", "차원이 다른"];
-const BUZZ_EN = ["seamless", "seamlessly", "unlock", "elevate", "empower", "revolutionize", "revolutionary", "game-changer", "game changer", "cutting-edge", "leverage", "synergy", "delve", "unleash", "next-level", "fast-paced", "transformative", "holistic", "world-class", "best-in-class", "supercharge"];
-const BUZZ_RE = new RegExp(`(${BUZZ_KO.join("|")})|\\b(${BUZZ_EN.map((w) => w.replace(/-/g, "\\-")).join("|")})\\b`, "gi");
 // 그림 글자로 그려지는 것만 — ↗ ▶ ★ 처럼 글자로 그려지는 기호는 도표에 흔히 써서 뺀다
 const EMOJI = new RegExp("\\p{Emoji_Presentation}|\\p{Extended_Pictographic}\\uFE0F", "gu");
 
@@ -151,10 +159,6 @@ export function auditSlide(nodes: Node[], W: number, H: number, tpl: Template | 
 			const sh = nodes.filter((n) => n.shadow);
 			if (sh.length) add("shadow", "template", say("auditShadow"), `box-shadow on ${sh.length} elements; the template uses no shadows.`, sh);
 		}
-		// 강조색 남발
-		const acc = rgb(tpl.accent);
-		const accs = nodes.filter((n) => (n.color && far(rgb(n.color), acc) <= 6) || (n.fill && far(rgb(n.fill), acc) <= 6));
-		if (accs.length > 3) add("accent", "slop", say("auditAccent", { n: accs.length }), `the accent color is used on ${accs.length} elements; keep it for the one thing that matters.`, accs);
 	}
 
 	// 여백 — 글이 실제로 놓인 범위로 잰다 (가운데 맞춤 글은 칸이 넓어도 가장자리에서 멀다)
@@ -164,7 +168,7 @@ export function auditSlide(nodes: Node[], W: number, H: number, tpl: Template | 
 		if (tight.length) add("margin", "layout", say("auditMargin", { n: tight.length }), `text inside the page margins (top ${m.t}, right ${m.r}, bottom ${m.b}, left ${m.l}px): ${tight.slice(0, 3).map((n) => quote(n.text)).join(", ")}.`, tight, true);
 	}
 
-	// 글자 크기 가짓수 · 그라데이션 · 글자 효과 · 글 양 · 글머리 수는 템플릿으로 만든 덱만 본다.
+	// 글자 크기 가짓수 · 그라데이션 · 글자 효과는 템플릿으로 만든 덱만 본다.
 	// 가져온 PPTX 는 사람이 정한 원본 모양이라, 쪽마다 걸려 정작 고친 뒤 새로 생긴 것이 묻혔다 (2026.11.26 착수보고 26쪽 덱에서 25쪽이 걸렸다)
 	const own = !!tpl;
 	const sizes = uniq(texts.map((n) => Math.round(n.size)));
@@ -177,41 +181,34 @@ export function auditSlide(nodes: Node[], W: number, H: number, tpl: Template | 
 	const over = nodes.filter((n) => n.path?.length && (n.text || n.fill) && cut(n));
 	if (over.length) add("overflow", "layout", say("auditOverflow", { n: over.length }), `${over.length} elements run past the slide edge: ${over.slice(0, 3).map((n) => (n.text ? quote(n.text) : `<${n.tag}>`) + ` at x${n.x} y${n.y} ${n.w}×${n.h}`).join(", ")}.`, over);
 
-	// ── 표현 ──
+	// 명도 대비 — WCAG 2.x AA: 글 4.5:1 · 큰 글 3:1. 표준이 있는 몇 안 되는 글 규칙이라 가져온 PPTX 덱도 본다.
+	// 바탕을 모르는 글(그림 · 그라데이션 위 · 글자 그림자 · 그라데이션 글자)은 재지 않는다
+	// 2026.11.30 : 템플릿의 --muted 를 먹색 55% → 60% 로 올렸다 (기본 템플릿 캡션이 3.95:1 로 모든 쪽에서 걸렸다).
+	//              템플릿 회색(옛 55% · 지금 60%)이 흐린 것은 쪽이 아니라 템플릿 탓이라, 쪽마다 고치게 하지 않고 한 줄로 알린다 (contrastTpl · 고치기 요청에서 뺀다).
+	//              옛 회색이면 템플릿을 다시 적용하면 풀리고, 지금 회색도 흐리면 템플릿의 먹색 · 바탕색을 고쳐야 한다
+	const faint = texts.filter((n) => n.bg && n.ink && !n.clip && !n.tshadow && contrastOf(n.ink, n.bg) < (bigText(n) ? 3 : 4.5));
+	const gray = (p: number) => (n: Node) => !!tpl && !!n.color && far(rgb(n.color), mix(rgb(tpl.ink), rgb(tpl.paper), p)) <= 3;
+	const oldGray = faint.filter(gray(0.55)), tplGray = faint.filter(gray(0.6));
+	const lowC = faint.filter((n) => !oldGray.includes(n) && !tplGray.includes(n));
+	if (lowC.length) {
+		const rs = lowC.map((n) => contrastOf(n.ink!, n.bg!));
+		add("contrast", "layout", say("auditContrast", { n: lowC.length, v: Math.min(...rs).toFixed(1) }), `text too faint to read against its background (WCAG AA needs 4.5:1, 3:1 for large text): ${lowC.slice(0, 3).map((n, i) => `${quote(n.text)} #${n.ink} on #${n.bg} = ${rs[i].toFixed(1)}:1`).join(", ")}. Darken the text on a light background or lighten it on a dark one${tpl ? ", using template colors" : ""}.`, lowC, true);
+	}
+	if (oldGray.length) add("contrastTpl", "layout", say("auditContrastTpl", { n: oldGray.length }), "caption gray from an older template version; the person re-applies the template.", oldGray, true);
+	if (tplGray.length) add("contrastTpl", "layout", say("auditContrastGray", { n: tplGray.length }), "the template's own caption gray is too faint; the person changes the template colors.", tplGray, true);
+
+	// ── 표현 ── 긴 대시는 사용자가 정한 집 규칙이다. 한국어 글에서 줄표로 쓰는 가로 막대(―)도 같이 본다
+	const DASH = /[—―]/g;
 	const all = texts.map((n) => n.text).join("\n");
-	const dash = (all.match(/—/g) || []).length;
-	if (dash) add("dash", "slop", say("auditDash", { n: dash }), `${dash} em dashes (—); rewrite with a comma, colon, period or parentheses.`, texts.filter((n) => n.text.includes("—")), true);
+	const dash = (all.match(DASH) || []).length;
+	if (dash) add("dash", "slop", say("auditDash", { n: dash }), `${dash} em dashes (— or ―); rewrite with a comma, colon, period or parentheses.`, texts.filter((n) => /[—―]/.test(n.text)), true);
 	const emo = uniq(texts.flatMap((n) => n.text.match(EMOJI) || []));
 	if (emo.length) add("emoji", "slop", say("auditEmoji", { v: emo.slice(0, 6).join(" ") }), `decorative emoji (${emo.join(" ")}); remove them or draw a proper SVG icon.`, texts.filter((n) => new RegExp(EMOJI.source, "u").test(n.text)), true);
-	const buzz = uniq((all.match(BUZZ_RE) || []).map((w) => w.toLowerCase()));
-	if (buzz.length) add("buzz", "slop", say("auditBuzz", { v: list(buzz.map((w) => `「${w}」`)) }), `filler wording (${buzz.join(", ")}); say the concrete fact instead.`, texts.filter((n) => new RegExp(BUZZ_RE.source, "i").test(n.text)), true);
+	// 그라데이션 · 글자 효과는 취향이 아니라 내보내기의 사실이다 — PowerPoint 에서 그림으로 굳어 고칠 수 없게 된다
 	const grad = nodes.filter((n) => n.gradient && !n.clip);
 	if (own && grad.length) add("gradient", "slop", say("auditGradient", { n: grad.length }), `gradient backgrounds on ${grad.map((n) => `<${n.tag}>`).slice(0, 3).join(", ")}; use flat template colors (gradients become pictures in PowerPoint).`, grad);
 	const glow = nodes.filter((n) => n.tshadow || n.clip);
 	if (own && glow.length) add("glow", "slop", say("auditGlow", { n: glow.length }), `text-shadow or gradient-filled text on ${glow.length} elements; use plain colored text.`, glow, true);
-	const chars = all.replace(/\s/g, "").length;
-	if (own && chars > 300) add("wordy", "slop", say("auditWordy", { n: chars }), `${chars} characters of text; cut to the one message of the slide (split or move detail to speaker notes).`);
-	const bl = texts.filter((n) => n.li || /^[•·▪◦\-–]\s/.test(n.text));
-	const bullets = bl.length;
-	if (own && bullets > 6) add("bullets", "slop", say("auditBullets", { n: bullets }), `${bullets} bullet lines; keep at most 6.`, bl, true);
-	// 같은 꼴 카드 — 한 부모 아래 크기가 같은 상자 셋 이상이 저마다 아이콘(svg)과 글을 품는다. AI 가 가장 흔히 까는 배치다
-	const byParent = new Map<string, Node[]>();
-	for (const b of boxes) {
-		const k = JSON.stringify(b.path!.slice(0, -1));
-		byParent.set(k, [...(byParent.get(k) || []), b]);
-	}
-	const inside = (p: number[], q: number[] | null) => !!q && q.length > p.length && p.every((v, i) => q[i] === v);
-	for (const sib of byParent.values()) {
-		if (sib.length < 3) continue;
-		const same = sib.filter((b) => sib.filter((c) => Math.abs(c.w - b.w) <= 3 && Math.abs(c.h - b.h) <= 3).length >= 3);
-		const cards = same.filter((b) => nodes.some((n) => n.tag === "svg" && inside(b.path!, n.path)) && nodes.some((n) => n.text && inside(b.path!, n.path)));
-		if (cards.length >= 3) {
-			add("cards", "slop", say("auditCards", { n: cards.length }), `${cards.length} look-alike cards (icon + heading + text, same size) in a row; that is the default AI layout. Choose a form that fits the content (a table, a sequence, one highlighted item with the rest smaller, or plain text).`, cards);
-			break;
-		}
-	}
-	const eyebrow = texts.filter((n) => n.upper && n.ls >= 1 && n.size <= 18 && n.text.length <= 40 && /[A-Za-z]/.test(n.text));
-	if (eyebrow.length) add("eyebrow", "slop", say("auditEyebrow", { v: eyebrow[0].text.slice(0, 24) }), `small spaced-out uppercase labels (${eyebrow.map((n) => quote(n.text)).slice(0, 3).join(", ")}); drop them unless they carry information.`, eyebrow, true);
 	return out;
 }
 
@@ -281,9 +278,10 @@ export async function runAudit(dir: string, id: string, deck: Deck, tpl: Templat
 export const findingCount = (r: AuditReport) => r.slides.reduce((n, s) => n + s.findings.filter((f) => !f.ok).length, 0);
 
 /** Claude 에게 보낼 요청 — 짚은 쪽만, 쪽마다 한 줄씩. kinds 를 주면 그 갈래만. 추가 지시(note)가 있으면 모든 쪽을 그 지시로도 보게 한다.
- *  2026.11.30 : skip 을 더했다 — 사람이 「일부러 이렇게 둔 것」으로 뺀 항목(쪽 id · 그 쪽 안 차례)은 싣지 않는다. 실으면 Claude 가 의도한 모양까지 고친다 */
+ *  2026.11.30 : skip 을 더했다 — 사람이 「일부러 이렇게 둔 것」으로 뺀 항목(쪽 id · 그 쪽 안 차례)은 싣지 않는다. 실으면 Claude 가 의도한 모양까지 고친다
+ *  2026.11.30 : 템플릿 회색이 흐린 것(contrastTpl)도 싣지 않는다. theme.css 의 템플릿 구획이라 Claude 는 고칠 수 없고, 사람이 템플릿을 다시 적용하거나 고치면 풀린다 */
 export function auditFixPrompt(r: AuditReport, kinds?: AuditKind[], skip?: (slide: string, i: number) => boolean) {
-	const bad = r.slides.map((s) => ({ ...s, findings: s.findings.filter((f, i) => !f.ok && (!kinds || kinds.includes(f.kind)) && !skip?.(s.id, i)) })).filter((s) => s.findings.length);
+	const bad = r.slides.map((s) => ({ ...s, findings: s.findings.filter((f, i) => !f.ok && f.rule !== "contrastTpl" && (!kinds || kinds.includes(f.kind)) && !skip?.(s.id, i)) })).filter((s) => s.findings.length);
 	const note = r.note?.trim();
 	if (!bad.length && !note) return "";
 	return [

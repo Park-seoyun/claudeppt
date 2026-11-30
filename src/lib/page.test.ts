@@ -4,10 +4,10 @@ import { describe, expect, it, vi } from "vitest";
 // 점검(audit.ts)이 부르는 슬라이드 창 도구는 브라우저 창이 있어야 한다 — 여기서 쓰지 않으므로 비워 둔다
 vi.mock("./frames", () => ({ ask: vi.fn(), offscreen: vi.fn() }));
 
-import { auditFixPrompt, type AuditReport, auditSlide, type Node } from "./audit";
+import { auditFixPrompt, type AuditReport, auditSlide, contrastOf, type Node } from "./audit";
 import { type Deck, repageCss, rethemeCss, templateBlock } from "./deck";
 import { houseStyle, pageMargins } from "./prompt";
-import { mergeReview, quoteBoxes, reviewPrompt } from "./review";
+import { mergeReview, quoteBoxes, REVIEW_GUIDE, reviewPrompt, slideText } from "./review";
 import { BASIC, DEFAULTS } from "./settings";
 
 const deck = (extra: Partial<Deck> = {}): Deck => ({ format: "1", title: "t", size: { w: 1280, h: 720 }, slides: [], theme: "theme.css", created: "", updated: "", ...extra });
@@ -90,9 +90,9 @@ describe("점검 → Claude 에게 고치기 (auditFixPrompt)", () => {
 
 describe("점검 규칙 (auditSlide)", () => {
 	const node = (over: Partial<Node>): Node => ({
-		path: [0, 1], tag: "div", cls: "", x: 100, y: 100, w: 200, h: 40, text: "글", tbox: null,
+		path: [0, 1], tag: "div", cls: "", x: 100, y: 100, w: 200, h: 40, text: "글", tbox: null, line: "",
 		font: BASIC.font, size: BASIC.scale.body.size, weight: 400, color: null, fill: null, border: null,
-		radius: 0, shadow: false, tshadow: false, gradient: false, clip: false, upper: false, ls: 0, li: false, ...over,
+		radius: 0, shadow: false, tshadow: false, gradient: false, clip: false, bg: null, ink: null, ...over,
 	});
 	const rules = (nodes: Node[]) => auditSlide(nodes, 1280, 720, null, null).map((f) => f.rule);
 
@@ -108,13 +108,46 @@ describe("점검 규칙 (auditSlide)", () => {
 		const f = auditSlide([node({ x: 1200, w: 300, text: "잘린 글" })], 1280, 720, null, null).find((x) => x.rule === "overflow")!;
 		expect(f.boxes).toEqual([{ x: 1200, y: 100, w: 300, h: 40 }]);
 	});
+
+	it("명도 대비를 WCAG AA 로 잰다: 글 4.5:1 · 큰 글(24px · 굵은 18.66px) 3:1 · 바탕을 모르는 글은 두고", () => {
+		const grey = (over: Partial<Node>) => node({ size: 16, bg: "FFFFFF", ink: "949494", ...over }); // 흰 바탕에 3.03:1
+		expect(rules([grey({})])).toContain("contrast");
+		expect(rules([grey({ size: 24 })])).not.toContain("contrast");
+		expect(rules([grey({ size: 19, weight: 700 })])).not.toContain("contrast");
+		expect(rules([grey({ size: 19, weight: 400 })])).toContain("contrast");
+		expect(rules([node({ bg: "FFFFFF", ink: "16181D" })])).not.toContain("contrast");
+		expect(rules([node({ bg: "16181D", ink: "FFFFFF" })])).not.toContain("contrast");
+		expect(rules([node({ bg: null, ink: "949494" })])).not.toContain("contrast");
+		expect(rules([grey({ tshadow: true })])).not.toContain("contrast");
+	});
+
+	it("템플릿 회색(--muted)은 기준을 넘고, 예전 템플릿 회색은 따로 알려 고치기 요청에서 뺀다", () => {
+		const muted = (p: number) => [0, 2, 4].map((i) => Math.round(parseInt(BASIC.ink.slice(1 + i, 3 + i), 16) * p + parseInt(BASIC.paper.slice(1 + i, 3 + i), 16) * (1 - p)).toString(16).padStart(2, "0")).join("").toUpperCase();
+		expect(contrastOf(muted(0.6), "FFFFFF")).toBeGreaterThanOrEqual(4.5);
+		expect(templateBlock(BASIC)).toContain("var(--ink) 60%");
+		const old = node({ color: muted(0.55), bg: "FFFFFF", ink: muted(0.55), size: BASIC.scale.caption.size });
+		const f = auditSlide([old], 1280, 720, BASIC, null);
+		expect(f.map((x) => x.rule)).toContain("contrastTpl");
+		expect(f.map((x) => x.rule)).not.toContain("contrast");
+		const r: AuditReport = { at: "", template: "기본", kinds: ["layout"], note: "", margins: null, slides: [{ id: "s1", no: 1, findings: f.filter((x) => x.rule === "contrastTpl") }] };
+		expect(auditFixPrompt(r)).toBe("");
+		// 지금 템플릿 회색도 흐린 템플릿(밝은 회색 바탕) — 쪽마다 고치게 하지 않고 템플릿 탓으로 알린다
+		const dim = { ...BASIC, ink: "#FFFFFF", paper: "#777777" };
+		const g = auditSlide([node({ color: "C9C9C9", bg: "777777", ink: "C9C9C9", size: 16 })], 1280, 720, dim, null);
+		expect(g.map((x) => x.rule)).toEqual(["contrastTpl"]);
+	});
+
+	it("판단이 필요한 글 규칙(상투어 · 글 양)은 규칙 점검이 짚지 않는다 (Claude 검토 몫)", () => {
+		const f = auditSlide([node({ text: "혁신적인 시너지를 극대화합니다 " + "가".repeat(400) })], 1280, 720, BASIC, null);
+		expect(f.filter((x) => x.kind === "slop")).toEqual([]);
+	});
 });
 
 describe("Claude 검토 (review.ts)", () => {
 	const node = (over: Partial<Node>): Node => ({
-		path: [0, 1], tag: "div", cls: "", x: 0, y: 0, w: 100, h: 20, text: "", tbox: null,
+		path: [0, 1], tag: "div", cls: "", x: 0, y: 0, w: 100, h: 20, text: "", tbox: null, line: "",
 		font: "", size: 20, weight: 400, color: null, fill: null, border: null,
-		radius: 0, shadow: false, tshadow: false, gradient: false, clip: false, upper: false, ls: 0, li: false, ...over,
+		radius: 0, shadow: false, tshadow: false, gradient: false, clip: false, bg: null, ink: null, ...over,
 	});
 	const per = [
 		[node({ text: "야간 신고 추이", y: 40 }), node({ text: "3월 이후 야간 신고가 두 배로 늘었다", x: 80, y: 200, w: 600, h: 40, tbox: { x: 90, y: 205, w: 400, h: 30 } }), node({ path: [0], text: "야간 신고 추이 3월 이후 야간 신고가 두 배로 늘었다", w: 1280, h: 720 })],
@@ -123,7 +156,7 @@ describe("Claude 검토 (review.ts)", () => {
 	const report = (): AuditReport => ({
 		at: "", template: "기본", kinds: ["template", "layout", "slop", "review"], note: "출처를 아래에", margins: null,
 		slides: [
-			{ id: "s1", no: 1, title: "추이", findings: [{ rule: "cards", kind: "slop", msg: "카드", fix: "3 look-alike cards." }, { rule: "overflow", kind: "layout", msg: "넘침", fix: "1 element runs past." }] },
+			{ id: "s1", no: 1, title: "추이", findings: [{ rule: "color", kind: "template", msg: "색", fix: "Logo red outside the template." }, { rule: "overflow", kind: "layout", msg: "넘침", fix: "1 element runs past." }] },
 			{ id: "s2", no: 2, findings: [] },
 		],
 	});
@@ -132,9 +165,27 @@ describe("Claude 검토 (review.ts)", () => {
 	it("요청에 쪽 그림 · 파일 · 글 · 규칙 결과 · 추가 지시를 싣는다", () => {
 		const p = reviewPrompt(d, report(), per, "");
 		expect(p).toContain("Picture: .claudeppt/audit/shots/1.png · HTML: slides/s1.html");
-		expect(p).toContain("[cards] 3 look-alike cards.");
+		expect(p).toContain("[color] Logo red outside the template.");
 		expect(p).toContain("Rule findings: none");
 		expect(p).toContain("출처를 아래에");
+	});
+
+	it("쪽 글은 문단마다 한 줄로 싣는다: 굵게 쓴 낱말 때문에 문장이 끊기지 않게", () => {
+		// <p>야간 <b>신고</b>가 늘었다</p> — p 가 직접 품은 글은 「야간 가 늘었다」, b 는 「신고」
+		const p = [
+			node({ text: "야간 가 늘었다", line: "야간 신고가 늘었다", y: 100 }),
+			node({ tag: "b", text: "신고", line: "", y: 100, x: 40, w: 30 }),
+			node({ text: "출처: 소방청", line: "출처: 소방청", y: 600 }),
+		];
+		expect(slideText(p)).toBe("야간 신고가 늘었다\n출처: 소방청");
+		// 굵은 낱말을 걸쳐 인용해도 그 문단 자리를 찾는다
+		expect(quoteBoxes(p, "신고가 늘었다")).toEqual([{ x: 0, y: 100, w: 100, h: 20 }]);
+	});
+
+	it("한국어 기준은 허용 표기를 오류로 보지 않고 섞였을 때만 짚게 한다", () => {
+		expect(REVIEW_GUIDE).toContain("Both forms are allowed. Never call either one wrong.");
+		expect(REVIEW_GUIDE).toContain("2026. 11. 30.");
+		expect(REVIEW_GUIDE).not.toMatch(/[—―]/);
 	});
 
 	it("짚은 글을 품은 가장 안쪽 요소의 글 자리에 상자를 둔다", () => {
@@ -149,12 +200,12 @@ describe("Claude 검토 (review.ts)", () => {
 				{ topic: "wording", severity: "low", msg: "어투", fix: "Use one ending.", quote: "" },
 				{ topic: "message", severity: "high", msg: "제목이 주제만 말한다", fix: "Retitle \"야간 신고 추이\".", quote: "두 배로 늘었다" },
 				{ topic: "visual", msg: "", fix: "빈 msg 는 버린다" },
-			], dismiss: [{ rule: "cards", reason: "내용에 맞는 나열" }] }, { no: 9, findings: [{ msg: "없는 쪽", fix: "x" }] }],
+			], dismiss: [{ rule: "color", reason: "로고의 브랜드 색" }] }, { no: 9, findings: [{ msg: "없는 쪽", fix: "x" }] }],
 			deck: [{ topic: "facts", severity: "high", slides: [1, 2], msg: "합계가 다르다", fix: "Totals differ." }],
 		});
 		const r = mergeReview(report(), per, answer);
 		const f = r.slides[0].findings;
-		expect(f.find((x) => x.rule === "cards")!.ok).toBe("내용에 맞는 나열");
+		expect(f.find((x) => x.rule === "color")!.ok).toBe("로고의 브랜드 색");
 		expect(f.find((x) => x.rule === "overflow")!.ok).toBeUndefined();
 		const own = f.filter((x) => x.kind === "review");
 		expect(own.map((x) => x.rule)).toEqual(["review:message", "review:wording", "review:facts"]);
@@ -162,7 +213,7 @@ describe("Claude 검토 (review.ts)", () => {
 		expect(own[2].fix).toBe("(across slides 1, 2) Totals differ.");
 		// 의도로 본 것은 고치기에 실리지 않는다
 		const fix = auditFixPrompt(r);
-		expect(fix).not.toContain("look-alike");
+		expect(fix).not.toContain("Logo red");
 		expect(fix).toContain("Retitle");
 		expect(fix).toContain("1 element runs past.");
 	});

@@ -103,7 +103,7 @@ export function templateBlock(sh: Template) {
 	--ink: ${sh.ink};
 	--paper: ${sh.paper};
 	--accent: ${sh.accent};
-${sh.palette.map((c, i) => `\t--c${i + 1}: ${c};\n`).join("")}	--muted: color-mix(in srgb, var(--ink) 55%, var(--paper));
+${sh.palette.map((c, i) => `\t--c${i + 1}: ${c};\n`).join("")}	--muted: color-mix(in srgb, var(--ink) 60%, var(--paper));
 	--line: color-mix(in srgb, var(--ink) 14%, var(--paper));
 	--soft: color-mix(in srgb, var(--ink) 5%, var(--paper));
 	--radius: ${sh.radius}px;

@@ -92,7 +92,7 @@ export function templateRules(sh: Template) {
 - Shadows: ${sh.shadow === "none" ? "none — separate with space, tone and alignment" : "only a very soft shadow where depth explains something (note: shadows are dropped in PPTX)"}.
 - Icons: ${sh.icon === "line" ? "outline style, stroke = var(--stroke), round caps" : "solid filled style"}, drawn as inline SVG using currentColor.
 - Accent color only for the one thing that matters on a slide.
-- The app audits every slide against these rules and flags filler wording, decorative emoji, em dashes, gradients and look-alike card grids.${sh.guide.trim() ? `\n\n## Style rules of this template — follow them on every slide\n${sh.guide.trim()}` : ""}`;
+- The app audits every slide against these rules and flags text with low contrast against its background (WCAG AA: 4.5:1, 3:1 for large text), decorative emoji, em dashes and gradients.${sh.guide.trim() ? `\n\n## Style rules of this template — follow them on every slide\n${sh.guide.trim()}` : ""}`;
 }
 
 /** 그림 규칙. outside 는 바깥 CLI 의 style 이 쓴다 — 바깥 세션은 턴이 없어서 그림 자리를 gen 명령으로 채운다 */
