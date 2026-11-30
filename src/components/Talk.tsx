@@ -13,7 +13,7 @@ import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
 import { create } from "zustand";
 import { open as pickFiles } from "@tauri-apps/plugin-dialog";
 import { api, deckUrl, join } from "../lib/api";
-import { ATTACH_EXT, attachName, isImage, useAttach } from "../lib/attach";
+import { TAKE_EXT, attachName, isImage, useAttach } from "../lib/attach";
 import { useT } from "../lib/i18n";
 import { isVersionQuery, mentionCandidates, mentionTokens, typingMention, versionCandidates, versionTokens } from "../lib/mention";
 import { CommentsButton } from "./Collab";
@@ -707,7 +707,7 @@ function ScopeLine({ text, setText, ta, scope, setScope, addScope, toScope }: {
 	}, [menu]);
 	/** 클립. 파일을 골라 붙인다. 읽을 수 있는 종류만 보이게 거른다 */
 	const choose = async () => {
-		const p = await pickFiles({ multiple: true, filters: [{ name: t("attachKinds"), extensions: ATTACH_EXT }] });
+		const p = await pickFiles({ multiple: true, filters: [{ name: t("attachKinds"), extensions: TAKE_EXT }] });
 		const list = Array.isArray(p) ? p : p ? [p] : [];
 		if (list.length) await useAttach.getState().addPaths(list);
 		ta.current?.focus();

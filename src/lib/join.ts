@@ -12,8 +12,15 @@ import { call } from "./transport";
 /** 공유 덱에 앱으로 들어간다 — 새 창이 뜬다. 들어간 덱 주인을 남겨 다음에는 그것만으로 (기기 쿠키가 앱에 남는다).
  *  앱 링크(claudeppt://<열쇠>)면 열쇠를, 브라우저 링크면 주소를 남긴다 (p2p.rs canon) */
 export async function joinShared(raw: string) {
+	const e = await tryJoin(raw);
+	if (e) useDeck.getState().notify(e, "err");
+	return e === null;
+}
+
+/** joinShared 와 같되 알림 대신 실패 까닭을 돌려준다 (성공이면 null) — 처음 화면 카드가 그 카드 안에 까닭을 적는다 (2026.11.30) */
+export async function tryJoin(raw: string): Promise<string | null> {
 	const url = raw.trim();
-	if (!url) return false;
+	if (!url) return "";
 	try {
 		const canon = await call<string>("collab_join", { url });
 		const at = canon.startsWith("claudeppt:") ? canon : canon + "/";
@@ -23,12 +30,17 @@ export async function joinShared(raw: string) {
 		const mine = was ? was.mine !== false : true;
 		useSettings.getState().set((s) => ({ ...s, shared: [{ ...was, url: at, at: Date.now(), mine }, ...s.shared.filter((x) => x.url !== at)].slice(0, 12) }));
 		if (mine) call("runner_start", { origin: at }).catch(() => {});
-		return true;
+		return null;
 	} catch (e) {
-		useDeck.getState().notify(String(e), "err");
-		return false;
+		return String(e);
 	}
 }
+
+/** 초대 링크가 이미 들어간 적 있는 덱 주인의 것인가 — 그 항목 (claudeppt://<열쇠>/j/… · http://<주소>/j/… 의 앞부분이 남긴 주소다) */
+export const sharedOf = (invite: string) => {
+	const u = invite.trim().toLowerCase();
+	return useSettings.getState().s.shared.find((x) => u.startsWith(x.url.toLowerCase().replace(/\/?$/, "/")));
+};
 
 /** 누른 초대 링크를 받아 들어간다 — 앱이 그 링크로 켜졌으면 화면이 뜨자마자, 떠 있었으면 그때그때 */
 export async function watchJoinLinks() {

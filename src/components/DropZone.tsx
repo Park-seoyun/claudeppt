@@ -6,26 +6,27 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { remote } from "../lib/transport";
 import { useEffect, useState } from "react";
-import { attachable, useAttach } from "../lib/attach";
+import { takeable, useAttach } from "../lib/attach";
 import { importFile, openAny } from "../lib/flows";
 import { type Key, tNow, useT } from "../lib/i18n";
 import { useDeck } from "../lib/store";
 import { addTemplateFromPath } from "../lib/templates";
 import { openTalk } from "./Talk";
 
-type Kind = "pptx" | "template" | "cppt" | "folder" | "attach" | "no";
+type Kind = "pptx" | "template" | "cppt" | "folder" | "attach" | "stage" | "no";
 
 /** 확장자가 없으면 폴더로 본다 — 끌어 놓기 사건은 경로만 주고, 폴더인지 묻자면 느리다 */
 const kindOf = (p: string, deckOpen: boolean): Kind => {
 	if (/\.pptx$/i.test(p)) return "pptx";
 	if (/\.(potx|ctpl)$/i.test(p)) return "template";
 	if (/\.cppt$/i.test(p)) return "cppt";
-	if (deckOpen && attachable(p)) return "attach";
+	// 처음 화면에서는 새로 만들 발표의 자료로 모아 둔다 (2026.11.30)
+	if (takeable(p)) return deckOpen ? "attach" : "stage";
 	// 덱을 열어 둔 채 폴더를 놓으면 그 덱이 닫힌다 — 작업 중에는 받지 않는다
 	if (!/\.[a-z0-9]{1,5}$/i.test(p.split(/[\\/]/).pop() || "") && !deckOpen) return "folder";
 	return "no";
 };
-const LABEL: Record<Kind, Key> = { pptx: "dropPptx", template: "dropTemplate", cppt: "dropCppt", folder: "dropFolder", attach: "dropAttach", no: "dropSkip" };
+const LABEL: Record<Kind, Key> = { pptx: "dropPptx", template: "dropTemplate", cppt: "dropCppt", folder: "dropFolder", attach: "dropAttach", stage: "dropStage", no: "dropSkip" };
 
 async function addTemplates(paths: string[]) {
 	for (const p of paths) {
@@ -42,6 +43,8 @@ async function take(paths: string[], asTemplate: boolean) {
 	const other = items.find((x) => x.k === "cppt" || x.k === "folder");
 	const files = items.filter((x) => x.k === "attach").map((x) => x.p);
 	if (files.length) { openTalk(); await useAttach.getState().addPaths(files); }
+	const stage = items.filter((x) => x.k === "stage").map((x) => x.p);
+	if (stage.length) { useAttach.getState().stage(stage); document.getElementById("brief")?.focus(); }
 	if (other) await openAny(other.p);
 	await addTemplates(items.filter((x) => x.k === "template" || (asTemplate && x.k === "pptx")).map((x) => x.p));
 	if (!asTemplate) for (const x of items) if (x.k === "pptx") await importFile(x.p);
@@ -96,7 +99,7 @@ export default function DropZone() {
 					))}
 					{items.length > 4 && <li className="no"><span className="f">+{items.length - 4}</span></li>}
 				</ul>
-				<span className="hint">{items.some((x) => x.k === "attach") ? t("dropHintAttach") : deckOpen ? t("dropHintOpen") : t("dropHint")}</span>
+				<span className="hint">{items.some((x) => x.k === "attach") ? t("dropHintAttach") : items.some((x) => x.k === "stage") ? t("dropHintStage") : deckOpen ? t("dropHintOpen") : t("dropHint")}</span>
 			</div>
 		</div>
 	);

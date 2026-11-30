@@ -5,11 +5,13 @@
 // 2026.11.27 : 최근 덱 카드에 관리 메뉴(우클릭 · 카드 위 「⋯」) — 이름 바꾸기 · 탐색기 · CPPT 내보내기 · 목록에서 빼기 · 휴지통. 전에는 열기밖에 없어 지우려면 탐색기로 가야 했다.
 // 2026.11.30 : 화면을 「새로 만들기」(위)와 「열기」(아래) 두 덩어리로 나눴다. 가져오기 · 열기 · 공유 단추가 주제 칸 밑 템플릿 고르기와 한 줄에 섞여 있었다.
 //   템플릿은 드롭다운 대신 표지 그림으로 고른다 (TplPick.tsx).
+// 2026.11.30 : 공유 프레젠테이션(초대 링크 참여 · 참여했던 곳)을 SharedDecks.tsx 의 카드 줄로 옮겼다. 머리 단추는 그 줄의 링크 칸을 펴고 초점을 준다.
 // 2026.11.30 : 템플릿 표지 줄을 접어 둔다. 늘 펼쳐 두니 만들지 않을 때도 최근 목록을 300px 가까이 밀어냈다.
 //   주제를 적기 시작하면 펴지고(템플릿은 만드는 그 순간에만 필요하다) · 지우면 접힌다. 칩을 누르거나 Esc 로 직접 펴고 접는다.
+// 2026.11.30 : 주제 칸에 자료(그림 · PDF · 글 · Word · 엑셀 · PowerPoint · 한글)를 넣는다 — 「자료 넣기」 단추 · 붙여 넣기 · 창에 끌어 놓기.
+//   덱 폴더가 아직 없어 attach.ts 의 staged 에 모아 두고, 만들 때 첫 요청에 붙인다 (flows.ts startNew). 주제 없이 자료만 넣어도 시작한다.
 //
-//   Home         새로 만들기(주제 · 템플릿) · 열기(가져오기 · 공유 · 최근 · 공유 프레젠테이션) · 카드 관리 메뉴
-//   MineToggle   공유 프레젠테이션에 내 PC 의 Claude 붙이기
+//   Home         새로 만들기(주제 · 템플릿) · 열기(가져오기 · 초대 링크 · 공유 프레젠테이션 · 최근) · 카드 관리 메뉴
 //   DeckThumb    최근 카드의 첫 쪽 미리보기
 import { ask, open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -21,10 +23,10 @@ import { openAny, startNew } from "../lib/flows";
 import { useT } from "../lib/i18n";
 import { useSettings } from "../lib/settings";
 import { useDeck } from "../lib/store";
-import { inviteInClip, isInvite, joinShared } from "../lib/join";
-import { originOf, type RunnerState, setMine, useRunners } from "../lib/runner";
+import { TAKE_EXT, useAttach } from "../lib/attach";
 import { openMenu } from "./ContextMenu";
 import type { SettingsTab } from "./Settings";
+import SharedDecks from "./SharedDecks";
 import TplPick, { TplChip } from "./TplPick";
 
 export default function Home({ onSettings }: { onSettings?: (tab?: SettingsTab) => void }) {
@@ -40,9 +42,11 @@ export default function Home({ onSettings }: { onSettings?: (tab?: SettingsTab) 
 	const s = useSettings((x) => x.s);
 	const busy = useDeck((x) => x.busy);
 	const [brief, setBrief] = useState("");
+	const staged = useAttach((x) => x.staged);
+	const ready = !!brief.trim() || staged.length > 0;
 	// 템플릿 줄 — null 이면 주제를 따라간다(적으면 펴짐). 칩 · Esc 로 정하면 그 값. 주제가 비거나 새로 적기 시작하면 다시 따라간다
 	const [fold, setFold] = useState<boolean | null>(null);
-	const shown = fold ?? !!brief.trim();
+	const shown = fold ?? ready;
 	const [items, setItems] = useState<LibItem[]>([]);
 	// 저장 폴더 안의 덱 — 폴더를 읽어 늘 다시 뜨므로 「목록에서 빼기」를 주지 않는다 (치우려면 휴지통)
 	const [inLib, setInLib] = useState<Set<string>>(new Set());
@@ -54,38 +58,10 @@ export default function Home({ onSettings }: { onSettings?: (tab?: SettingsTab) 
 	const [tpl, setTpl] = useState(s.template);
 	// 지운 템플릿을 골라 두었으면 설정의 것으로
 	const pick = s.templates.some((x) => x.id === tpl) ? tpl : s.template;
-	// 공유 덱 열기 — 초대 링크 칸
-	// 2026.11.27 : 링크 넣는 일을 줄였다. 전에는 단추 → 칸이 펴짐 → 붙여 넣기 → 「들어가기」 네 번이었고, 복사해 둔 링크를 묻는 줄이 따로 떴다.
-	//   복사해 둔 초대 링크가 있으면 「공유 덱 열기」가 곧 그 링크로 들어가기 · 칸에 붙여 넣으면 바로 들어간다 · 처음 화면 어디서든 Ctrl+V 도 된다
-	const [joining, setJoining] = useState(false);
-	const [link, setLink] = useState("");
-	const [entering, setEntering] = useState(false);
-	const [clip, setClip] = useState<string | null>(null);
-	useEffect(() => {
-		const look = () => inviteInClip().then(setClip);
-		look();
-		addEventListener("focus", look);
-		return () => removeEventListener("focus", look);
-	}, []);
-	const enter = async (u: string) => {
-		if (entering) return;
-		setEntering(true);
-		try {
-			if (await joinShared(u)) { setLink(""); setJoining(false); setClip(null); }
-		} finally { setEntering(false); }
-	};
-	// 입력칸 밖에서 붙여 넣은 초대 링크 — 칸을 열 것 없이 들어간다 (덱 이름 · 요청 칸에 붙여 넣은 것은 그 칸의 글이다)
-	useEffect(() => {
-		const k = (e: ClipboardEvent) => {
-			if ((e.target as Element).closest?.("input, textarea, [contenteditable]")) return;
-			const s = e.clipboardData?.getData("text") ?? "";
-			if (isInvite(s)) { e.preventDefault(); enter(s.trim()); }
-		};
-		addEventListener("paste", k);
-		return () => removeEventListener("paste", k);
-	});
-	// 공유 덱 목록의 덱 주인 — 앱 링크는 열쇠 대신 「앱끼리 연결」, 브라우저 링크는 주소
-	const where = (u: string) => (u.startsWith("claudeppt:") ? t("sharedViaApp") : u.replace(/^https?:\/\//, "").replace(/\/$/, ""));
+	// 공유 프레젠테이션의 초대 링크 칸 — 참여했던 곳이 없으면 줄이 숨어 있어 머리 단추가 펴고 초점을 준다 (SharedDecks.tsx)
+	const [joinOpen, setJoinOpen] = useState(false);
+	const joinRef = useRef<HTMLInputElement>(null);
+	useEffect(() => { if (joinOpen) joinRef.current?.focus(); }, [joinOpen]);
 
 	useEffect(() => {
 		(async () => {
@@ -151,6 +127,12 @@ export default function Home({ onSettings }: { onSettings?: (tab?: SettingsTab) 
 		try { await startNew(brief, pick); } catch (e) { useDeck.getState().notify(String(e), "err"); }
 		setWorking(false);
 	};
+	const pickMaterial = async () => {
+		const p = await open({ multiple: true, filters: [{ name: t("attachKinds"), extensions: TAKE_EXT }] });
+		const list = Array.isArray(p) ? p : p ? [p] : [];
+		if (list.length) useAttach.getState().stage(list);
+		document.getElementById("brief")?.focus();
+	};
 	const pickPptx = async () => {
 		const p = await open({ filters: [{ name: "PowerPoint", extensions: ["pptx"] }] });
 		if (typeof p === "string") openAny(p);
@@ -191,14 +173,32 @@ export default function Home({ onSettings }: { onSettings?: (tab?: SettingsTab) 
 							placeholder={t("briefHint")}
 							value={brief}
 							onChange={(e) => { if (!brief.trim() !== !e.target.value.trim()) setFold(null); setBrief(e.target.value); }}
+								// 파일을 붙여 넣으면 자료로 모은다. 글자만 붙이면 그대로 주제 글이다 — 긴 글을 통째로 붙여도 된다
+								onPaste={(e) => { const f = [...e.clipboardData.files]; if (f.length) { e.preventDefault(); useAttach.getState().stage(f); } }}
 							onKeyDown={(e) => {
 								if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); go(); }
 								if (e.key === "Escape" && shown) { e.preventDefault(); setFold(false); }
 							}}
 						/>
+						<button className="material" onClick={pickMaterial} title={t("homeAttachHint")}>
+							<svg width="15" height="15" viewBox="0 0 16 16" aria-hidden><path d="M10.5 4.5 5.4 9.6a1.6 1.6 0 0 0 2.3 2.3l5.4-5.4a3 3 0 0 0-4.3-4.3L3.3 7.7a4.4 4.4 0 0 0 6.2 6.2l4-4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" /></svg>
+							{t("homeAttach")}
+						</button>
 						<TplChip tpl={s.templates.find((x) => x.id === pick) || s.templates[0]} open={shown} onToggle={() => setFold(!shown)} />
-						<button className="send" onClick={go} disabled={working}>{brief.trim() ? t("start") : t("new")}<kbd>↵</kbd></button>
+						<button className="send" onClick={go} disabled={working}>{ready ? t("start") : t("new")}<kbd>↵</kbd></button>
 					</div>
+					{staged.length > 0 && (
+						<div className="attach-row staged" aria-label={t("homeAttach")}>
+							{staged.map((x, i) => (
+								<span className="att" key={(x.path || x.name) + i}>
+									<button title={x.path || x.name} aria-label={x.name} tabIndex={-1}>
+										<span className="nm">{x.name.replace(/\.[a-z0-9]+$/i, "")}</span><span className="ext">{(/\.([a-z0-9]+)$/i.exec(x.name)?.[1] || "").toUpperCase()}</span>
+									</button>
+									<button className="x" onClick={() => useAttach.getState().unstage(i)} aria-label={`${x.name} ${t("delete")}`}>×</button>
+								</span>
+							))}
+						</div>
+					)}
 				</div>
 				{/* 템플릿이 한 벌뿐이어도 펼친다 — 만들 첫 쪽의 모양을 보여 주고, 「파일에서 추가」로 템플릿이 있다는 것을 알린다.
 				    접힌 동안은 inert — 숨은 표지에 Tab 이 들어가지 않게 */}
@@ -209,46 +209,20 @@ export default function Home({ onSettings }: { onSettings?: (tab?: SettingsTab) 
 			</section>
 			<section className="home-decks" aria-label={t("recentDecks")}>
 				{/* 이미 있는 것을 여는 일은 여기에 모은다 — 위는 새로 만들기, 아래는 열기 */}
+				{/* 공유 프레젠테이션을 최근 머리 위에 둔다 — 아래에 두면 「최근 프레젠테이션」 제목 밑에 남의 덱이 끼어 보였다 */}
+				<SharedDecks open={joinOpen} onOpen={setJoinOpen} inputRef={joinRef} />
 				<div className="open-head">
 					<div className="side-head">{t("recentDecks")}<span>{items.length || ""}</span></div>
 					<div className="home-acts">
 						<button onClick={pickPptx}>{t("openPptx")}<kbd>Ctrl O</kbd></button>
 						<button onClick={pickDeck}>{t("openDeck")}<kbd>Ctrl ⇧ O</kbd></button>
-						{/* 복사해 둔 초대 링크가 있으면 칸을 펴지 않고 바로 그 링크로 들어간다 */}
-						{clip && !joining ? (
-							<button className="join-clip" onClick={() => enter(clip)} disabled={entering} title={t("joinClipHint")}>{entering ? t("joinBusy") : t("joinClipGo")}</button>
-						) : (
-							<button onClick={() => setJoining(!joining)} aria-expanded={joining}>{t("joinShared")}</button>
-						)}
+						{/* 링크 칸은 아래 「공유 프레젠테이션」 줄 끝에 있다. 줄이 숨어 있으면 펴고, 있으면 그 칸으로 초점을 옮긴다 */}
+						<button onClick={() => { setJoinOpen(true); joinRef.current?.focus(); }} title={t("joinClipHint")}>
+							<svg width="13" height="13" viewBox="0 0 16 16" aria-hidden><path d="M6.5 9.5l3-3M7 4.5l1.2-1.2a2.8 2.8 0 0 1 4 4L11 8.5M9 11.5l-1.2 1.2a2.8 2.8 0 0 1-4-4L5 7.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" /></svg>
+							{t("joinShared")}
+						</button>
 					</div>
 				</div>
-				{joining && (
-					<form className="join-row" onSubmit={(e) => { e.preventDefault(); enter(link); }}>
-						<input className="field" autoFocus value={link} disabled={entering} placeholder={t("joinPh")} aria-label={t("joinShared")}
-							onChange={(e) => { setLink(e.target.value); if (isInvite(e.target.value)) enter(e.target.value.trim()); }}
-							onKeyDown={(e) => { if (e.key === "Escape") setJoining(false); }} />
-						<button className="send" disabled={!link.trim() || entering}>{entering ? t("joinBusy") : t("joinGo")}</button>
-						<span className="dim">{t("joinNote")}</span>
-					</form>
-				)}
-				{s.shared.length > 0 && (
-					<div className="shared">
-						<div className="shared-k">{t("sharedDecks")}<span>{s.shared.length}</span></div>
-						<div className="shared-list">
-							{s.shared.map((x) => (
-								<span className="shared-item" key={x.url}>
-									<button onClick={() => joinShared(x.url)} title={x.url}>
-										{/* 덱 제목은 「내 Claude」가 붙었을 때 덱 주인이 알려 준다 — 모르면 덱 주인 PC 주소 */}
-										<b className={x.title ? "t" : ""}>{x.title || where(x.url)}</b>
-										<span className="dim">{x.title ? `${where(x.url)} · ` : ""}{new Date(x.at).toLocaleDateString()}</span>
-									</button>
-									<MineToggle url={x.url} on={!!x.mine} />
-									<button className="x" onClick={() => useSettings.getState().set((v) => ({ ...v, shared: v.shared.filter((y) => y.url !== x.url) }))} aria-label={t("delete")} title={t("sharedForget")}>×</button>
-								</span>
-							))}
-						</div>
-					</div>
-				)}
 				{items.length === 0 ? (
 					<div className="decks-empty">{t("decksEmpty")}</div>
 				) : (
@@ -286,21 +260,6 @@ export default function Home({ onSettings }: { onSettings?: (tab?: SettingsTab) 
 				)}
 			</section>
 		</main>
-	);
-}
-
-/** 「내 Claude 쓰기」 — 이 덱 주인에게 내 PC 의 Claude 를 붙인다 (runner.ts). 켜면 지금 상태(기다림 · 연결 · 일하는 중)를 함께 */
-const RUNNER_LABEL: Record<RunnerState, "runnerWaiting" | "runnerConnected" | "runnerRunning" | "runnerError" | "runnerUse"> = {
-	waiting: "runnerWaiting", connected: "runnerConnected", running: "runnerRunning", error: "runnerError", off: "runnerUse",
-};
-function MineToggle({ url, on }: { url: string; on: boolean }) {
-	const t = useT();
-	const st = useRunners((r) => r.st[originOf(url)]);
-	return (
-		<label className={"mine" + (on ? " on" : "") + (st ? " " + st.state : "")} title={st?.detail || t("runnerUseHint")}>
-			<input type="checkbox" checked={on} onChange={() => setMine(url, !on).catch((e) => useDeck.getState().notify(String(e), "err"))} />
-			<span>{on && st ? t(RUNNER_LABEL[st.state]) : t("runnerUse")}</span>
-		</label>
 	);
 }
 

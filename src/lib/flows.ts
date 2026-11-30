@@ -1,5 +1,6 @@
 // 프로젝트를 들이는 길 — 새로 만들기 · PPTX 가져오기 · 폴더나 .cppt 열기. 처음 화면과 끌어 놓기가 함께 쓴다.
 import { api, join } from "./api";
+import { useAttach } from "./attach";
 import { createDeck, readDeck, safeName, writeDeck } from "./deck";
 import { linkFonts } from "./fonts";
 import { useSettings } from "./settings";
@@ -20,13 +21,18 @@ const titleOf = (brief: string) => {
 	return line.length > 48 ? line.slice(0, 46) + "…" : line;
 };
 
+/** 새 덱. 처음 화면에 모아 둔 자료(attach.ts staged)가 있으면 첫 요청에 붙인다.
+ *  2026.11.30 : 주제 없이 자료만 넣어도 시작한다 — 제목은 첫 자료의 이름, 요청은 「자료로 만들어 달라」 */
 export async function startNew(brief: string, template?: string) {
 	const s = useSettings.getState().s;
-	const title = brief.trim() ? titleOf(brief) : tNow("untitled");
+	const staged = useAttach.getState().staged;
+	const title = brief.trim() ? titleOf(brief) : staged.length ? titleOf(staged[0].name.replace(/\.[a-z0-9]+$/i, "")) : tNow("untitled");
 	const dir = await freeDir(title);
 	await createDeck(dir, title, s, template);
 	await useDeck.getState().openProject(dir);
-	if (brief.trim()) useDeck.getState().send(brief.trim());
+	const files = staged.length ? await useAttach.getState().flush() : [];
+	const text = brief.trim() || (files.length ? tNow("briefFromFiles") : "");
+	if (text) useDeck.getState().send(text, files);
 }
 
 /** PPTX 하나를 저장 폴더에 새 덱으로 들인다 — 첫 판을 남기고, PowerPoint 가 있으면 원본 쪽 그림을 뒤에서 뽑는다.

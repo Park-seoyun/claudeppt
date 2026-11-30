@@ -1904,6 +1904,9 @@
 				path: pathOf(el), tag, cls: typeof el.className === "string" ? el.className : "",
 				x: Math.round(r.left - S.left), y: Math.round(r.top - S.top), w: Math.round(r.width), h: Math.round(r.height),
 				text: own.slice(0, 300),
+				// 문단 글 — Claude 검토가 읽는 글. own 은 굵게 · 색 바꾼 낱말(인라인 요소)을 빼고 이어 붙여 「야간 가 늘었다」처럼 끊겨,
+				// 그대로 넘기면 멀쩡한 띄어쓰기를 틀렸다고 짚는다. 글이나 인라인 글을 직접 품은 블록 요소에만 단다 (안쪽 블록의 글을 겹쳐 담지 않으려고)
+				line: !INLINE.has(el.tagName) && (own || [...el.children].some((c) => INLINE.has(c.tagName) && c.textContent.trim())) ? el.innerText.replace(/\s+/g, " ").trim().slice(0, 600) : "",
 				tbox: tb ? { x: Math.round(tb.l - S.left), y: Math.round(tb.t - S.top), w: Math.round(tb.r - tb.l), h: Math.round(tb.b - tb.t) } : null,
 				font: s.fontFamily.split(",")[0].replace(/["']/g, "").trim(),
 				size: Math.round(parseFloat(s.fontSize) * 10) / 10, weight: +s.fontWeight || 400,
@@ -1913,11 +1916,38 @@
 				radius: parseFloat(s.borderTopLeftRadius) || 0,
 				shadow: s.boxShadow !== "none", tshadow: s.textShadow !== "none",
 				gradient: /gradient\(/.test(s.backgroundImage), clip: (s.webkitBackgroundClip || s.backgroundClip) === "text",
-				upper: s.textTransform === "uppercase", ls: parseFloat(s.letterSpacing) || 0,
-				li: s.display === "list-item",
+				...(own && tb ? backOf(el, (tb.l + tb.r) / 2, (tb.t + tb.b) / 2, s) : { bg: null, ink: null }),
 			});
 		}
 		return { w: S.width, h: S.height, nodes };
+	};
+	// 명도 대비(audit.ts contrast)용 — 글 가운데 점 아래에 실제로 깔린 것을 위에서부터 훑어 바탕색을 겹쳐 얻는다.
+	// 조상만 따라가면 안 된다: 손으로 놓은 쪽은 글상자와 도형이 형제로 겹쳐 있어, 조상의 바탕은 흰색인데 글은 진한 도형 위에 놓인다.
+	// 그림 · 그라데이션 · 도형 그림(svg · canvas · video)이 깔렸으면 바탕을 모르는 것으로 두고(null) 재지 않는다 — 어림으로 짚으면 엉뚱한 곳이 걸린다
+	const mixHex = (top, a, under) => top.match(/../g).map((h, i) => Math.round(parseInt(h, 16) * a + parseInt(under.slice(i * 2, i * 2 + 2), 16) * (1 - a)).toString(16).padStart(2, "0")).join("").toUpperCase();
+	const backOf = (el, x, y, s) => {
+		const none = { bg: null, ink: null };
+		const at = document.elementsFromPoint(x, y);
+		const i = at.indexOf(el);
+		if (i < 0) return none;
+		const layers = [];
+		for (const e of at.slice(i)) {
+			const t = e.tagName.toLowerCase();
+			if (e !== el && ["img", "svg", "canvas", "video", "iframe", "object"].includes(t)) return none;
+			const es = css(e);
+			if (es.backgroundImage !== "none") return none;
+			const f = color(es.backgroundColor);
+			if (!f) continue;
+			const a = f.alpha * opacityOf(e);
+			layers.push([f.hex, a]);
+			if (a >= 0.99) break;
+		}
+		// 아무것도 깔리지 않았으면 웹뷰 바탕(흰색) — PowerPoint 쪽 바탕도 흰색이다
+		let bg = "FFFFFF";
+		for (let k = layers.length - 1; k >= 0; k--) bg = mixHex(layers[k][0], Math.min(1, layers[k][1]), bg);
+		const c = color(s.color);
+		if (!c) return none;
+		return { bg, ink: mixHex(c.hex, Math.min(1, c.alpha * opacityOf(el)), bg) };
 	};
 	const opacityOf = (el) => { let o = 1; for (let e = el; e && e !== document.documentElement; e = e.parentElement) o *= +css(e).opacity || 1; return o; };
 	// 글꼴 목록 전체를 넘긴다 — 앞 글꼴이 이 PC 에 없으면 브라우저는 다음 글꼴로 그린다. 내보내기도 같은 차례로 고른다
