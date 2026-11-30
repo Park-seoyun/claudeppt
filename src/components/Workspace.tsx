@@ -670,7 +670,7 @@ function Stage() {
 				: <StageTools left={scrolls.current ? 12 : left} top={scrolls.current ? 0 : top} onUndo={undoMark} canUndo={mine.length > 0} onAsk={selInfo && !preview && !compare ? askSelected : undefined} />)}
 			{!preview && !flow && <FindBar win={win} />}
 			{notesOpen && !flow && <NotesPane slideId={slide.id} />}
-			<StageStatus fit={fit} scale={scale} />
+			<StageStatus fit={fit} scale={scale} hint={preview || compare ? "" : stageHint(t, { tool, flow, sel: selInfo, placing })} />
 			</div>
 		</section>
 	);
@@ -763,6 +763,22 @@ function MarkLayer({ marks, w, h, scale, drawing, active, onMark }: { marks: Pin
 	);
 }
 
+/** 상태 표시줄의 조작 안내 — 지금 할 수 있는 키만 한 줄. 도구 · 고른 것 · 글자 편집 중인지에 따라 바뀐다.
+ *  2026.11.30 : 도구 띠 오른쪽 끝에서 옮겨 왔다. 거기서는 도구를 바꿀 때마다 글이 3초 떴다가 접히고, 띠에 손을 올리면 다시 펴져
+ *  띠 폭이 계속 늘었다 줄었다 했다. 상태 표시줄은 자리가 정해져 있어 글이 바뀌어도 다른 단추가 움직이지 않는다 */
+function stageHint(t: ReturnType<typeof useT>, { tool, flow, sel, placing }: { tool: Tool | "select" | "sketch"; flow: boolean; sel: SelInfo | null; placing: string | null }) {
+	if (tool === "sketch") return t("sketchHint");
+	if (tool !== "select") return t("toolHint");
+	if (flow) return t("hintFlow");
+	if (placing) return t("rbPlaceHint");
+	if (!sel) return t("hintNone");
+	if (sel.painter) return t("rbPaintHint");
+	if (sel.editing) return t("hintText");
+	if ((sel.count ?? 0) > 1) return t("hintMany").replace("{n}", String(sel.count));
+	if (sel.tag === "table" && !sel.cell) return t("rbCellHint");
+	return t("hintOne");
+}
+
 /** 무대 도구 띠 — 슬라이드 위 가장자리에 붙는다. 도구(고르기 · 펜 · 화살표 · 상자) · 리본.
  *  2026.11.30 : 오른쪽 끝에 늘 떠 있던 「비교」를 걷었다 — 비교는 고친 직후에 쓰는 일이라 대화의 턴 끝줄 · 변경 기록 머리에 둔다 (단축키 C 는 그대로)
  *  슬라이드에서 손이 멀리 가지 않고, 옆 여백(36px)보다 넓은 위아래 여백을 쓴다 */
@@ -784,7 +800,7 @@ function StageTools({ left, top, onUndo, canUndo, onAsk }: { left: number; top: 
 		<>
 			<div className="stagetools" role="toolbar" aria-label={t("tools")} style={{ left, top: y }}>
 				{tools.map((x) => (
-					<button key={x.k} aria-pressed={tool === x.k} onClick={() => setTool(x.k)} title={`${x.label} (${x.key}). ${x.k === "select" ? t("selectHint") : x.k === "sketch" ? t("sketchHint") : t("toolHint")}`} aria-label={x.label}>
+					<button key={x.k} aria-pressed={tool === x.k} onClick={() => setTool(x.k)} title={`${x.label} (${x.key})`} aria-label={x.label}>
 						<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>{x.icon}</svg>
 					</button>
 				))}
@@ -812,7 +828,6 @@ function StageTools({ left, top, onUndo, canUndo, onAsk }: { left: number; top: 
 						</button>
 					</>
 				)}
-				<span className="hint" key={tool}>{tool === "select" ? t("selectHint") : tool === "sketch" ? t("sketchHint") : t("toolHint")}</span>
 			</div>
 		</>
 	);

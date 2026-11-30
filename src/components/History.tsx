@@ -3,6 +3,9 @@
 //   사람별로 보기  세로 줄이 사람. 담당이 나뉜 덱에서 누가 언제 무엇을 했는지
 //   점 색은 사람마다 — 아래 사람 목록을 누르면 그 사람 것만 진하게
 //   행을 누르면 그때를 무대에서 보고, 우클릭은 비교 · 되돌리기 · 여기서 가지 만들기 · (가지 · 보류의 끝이면) 그 줄 다루기
+//   브랜치 목록   메인에서 열면 그래프 위에 브랜치마다 한 줄 · 열기 · 병합 · 닫기
+// 2026.11.30 : 브랜치 열기 · 병합 · 닫기가 그래프에서 그 브랜치 끝 행을 우클릭해야만 나왔다. 브랜치가 있다는 것도, 어디서 다루는지도 보이지 않아
+//              메인에서는 목록으로 늘 보인다. 우클릭 메뉴는 그대로 둔다
 // 2026.11.27 : 판 목록(목록뿐, 본 줄만)을 이것으로 바꿨다 — 가지 · 보류 · 사람이 섞이면 목록으로는 어느 줄의 일인지 보이지 않는다.
 //              「판」은 이제 사용자가 내는 확정본(PPTX)만 뜻한다. 고칠 때마다 쌓이는 것은 「변경」이다
 import { open as pickDir, save } from "@tauri-apps/plugin-dialog";
@@ -159,6 +162,19 @@ export function History({ onClose }: { onClose: () => void }) {
 			</div>
 
 			{!remote && !line?.sian && main && <TrustLine dir={main} />}
+			{!remote && !line?.sian && sians.length > 0 && (
+				<section className="hist-lines" aria-label={t("sianList")}>
+					{sians.map((b) => (
+						<div key={b.id} className="hist-line">
+							<span className="nm" title={b.by ? `${b.name} · ${b.by}` : b.name}>{b.name}</span>
+							<span className="dim">{t("sianLineCounts").replace("{a}", String(b.ahead)).replace("{b}", String(b.behind))}</span>
+							<button disabled={busy} onClick={() => { onClose(); st.openSian(b.id); }}>{t("open")}</button>
+							<button className="send" disabled={busy || !b.ahead} onClick={() => merge(b.id)} title={t("sianMergeHint")}>{t("sianMerge")}</button>
+							<button className="x" disabled={busy} onClick={() => st.dropSian(b.id)} title={t("sianDropHint")} aria-label={`${t("sianDrop")}: ${b.name}`}>×</button>
+						</div>
+					))}
+				</section>
+			)}
 			{line?.sian && (
 				<section className="hist-sian">
 					<p><b>{t("sianNow").replace("{name}", line.name ?? line.sian)}</b> {sian ? t("sianCounts").replace("{a}", String(sian.ahead)).replace("{b}", String(sian.behind)) : ""}</p>

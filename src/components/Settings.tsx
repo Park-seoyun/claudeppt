@@ -265,13 +265,16 @@ function Templates() {
 				))}
 			</Row>
 			<Row k={t("paletteMore")}>
+				{/* 2026.11.30 : 색마다 × 로 지운다. 전에는 「−」(이름은 「이 색 삭제」인데 마지막 색을 지웠다) · 우클릭(보이지 않는다)뿐이었다 */}
 				{sh.palette.map((c, i) => (
-					<span key={i} className="swatch" style={{ background: c }} title={`--c${i + 1} ${c}`} onContextMenu={(e) => { e.preventDefault(); put({ palette: sh.palette.filter((_, j) => j !== i) }); }}>
-						<input type="color" value={c} onChange={(e) => put({ palette: sh.palette.map((x, j) => (j === i ? e.target.value.toUpperCase() : x)) })} aria-label={`--c${i + 1}`} />
+					<span key={i} className="swatch-x">
+						<span className="swatch" style={{ background: c }} title={`--c${i + 1} ${c}`}>
+							<input type="color" value={c} onChange={(e) => put({ palette: sh.palette.map((x, j) => (j === i ? e.target.value.toUpperCase() : x)) })} aria-label={`--c${i + 1}`} />
+						</span>
+						<button onClick={() => put({ palette: sh.palette.filter((_, j) => j !== i) })} title={`${t("removeColor")} (${c})`} aria-label={`${t("removeColor")} --c${i + 1}`}>×</button>
 					</span>
 				))}
 				{sh.palette.length < 6 && <button className="ghost" onClick={() => put({ palette: [...sh.palette, sh.accent] })}>+ {t("addColor")}</button>}
-				{sh.palette.length > 0 && <button className="ghost" onClick={() => put({ palette: sh.palette.slice(0, -1) })} title={t("removeColor")}>−</button>}
 			</Row>
 			<div className="row" style={{ alignItems: "start" }}>
 				<div className="k" style={{ paddingTop: 8 }}>{t("typeScale")}</div>
@@ -435,10 +438,11 @@ function Update() {
 	useEffect(() => { getVersion().then(setVer); }, []);
 	return (
 		<>
-			<Row k={t("version")}><span className="mono">{ver}</span></Row>
 			<Row k={t("autoCheck")}><Seg value={s.update.auto ? 1 : 0} options={[{ v: 1, label: t("remoteOn") }, { v: 0, label: t("remoteOff") }]} onChange={(v) => set((x) => ({ ...x, update: { ...x.update, auto: !!v } }))} /></Row>
 			<Row k={t("autoInstall")}><Seg value={s.update.install ? 1 : 0} options={[{ v: 1, label: t("remoteOn") }, { v: 0, label: t("remoteOff") }]} onChange={(v) => set((x) => ({ ...x, update: { ...x.update, install: !!v } }))} /><span className="note" style={{ whiteSpace: "normal" }}>{t("autoInstallHint")}</span></Row>
-			<Row k={t("check")}>
+			{/* 2026.11.30 : 「버전」 줄과 「확인」 줄(이름 칸도 단추도 「확인」)을 하나로. 지금 판 옆에서 새 판을 찾는다 */}
+			<Row k={t("version")}>
+				<span className="mono">{ver}</span>
 				<button className="ghost" onClick={() => u.run()} disabled={u.phase === "checking" || u.phase === "downloading"}>{t("check")}</button>
 				{u.phase === "latest" && <span className="note ok">{t("latest")}</span>}
 				{u.phase === "checking" && <span className="note">…</span>}
