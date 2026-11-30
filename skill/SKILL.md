@@ -131,7 +131,7 @@ $CPPT help
 | `<img>` · 인라인 `<svg>` | 그림 (그림 · 아이콘 · 차트는 SVG 로) |
 | 그라데이션 · 바탕 그림 · 그림자 · `::before/::after` · 고르지 않은 모서리/테두리 · 목록 표식 | 바탕만 그림으로 굳고 그 위 글자는 편집 가능 |
 | 인라인 `transform: rotate(Ndeg)` 하나만 (표 없이) | 편집 가능한 도형 · 글을 PowerPoint 회전으로 |
-| `data-shape="triangle"` 등 + px `clip-path` (리본에서 넣는 도형) · `data-arrow` 선 | PowerPoint 기본 도형 · 화살표 선 |
+| `data-shape="triangle"` 등 + px `clip-path` (「삽입」에서 넣는 도형) · `data-arrow` 선 | PowerPoint 기본 도형 · 화살표 선 |
 | 그 밖의 transform · filter · blend · clip-path · text-shadow | **자식째** 그림으로 굳는다 (글자 편집 불가) |
 
 - 납작한 색 · 실선 · 글머리는 `<span>` 으로 둔다. 그래야 글이 편집 가능하게 남는다.
