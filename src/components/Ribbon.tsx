@@ -1,17 +1,19 @@
-// 서식 띠: PowerPoint 위쪽 리본처럼 탭(홈 · 삽입 · 도형 서식 · 표)으로 나눠 무대 맨 위에 둔다.
+// 서식 띠: 슬라이드에서 고른 요소 곁에 붙어 뜬다. 고르면 서고, 고른 것을 놓으면 사라진다 — 여닫는 단추가 따로 없다.
 // 슬라이드 창(rt.js)에 cmd 로 시키고, 고른 것의 서식은 sel 로 받는다. 고친 것은 rt.js 가 patch · append … 로 돌려보내
 // 무대(Workspace.tsx Stage)가 원본 HTML 에 되쓴다 — 손 편집과 같은 길이라 Ctrl+Z · 판에 그대로 들어간다.
 //
 // 목차
 //   SelInfo       rt.js 가 알려 주는 고른 것의 서식
-//   Ribbon        탭 줄 · 고른 탭의 도구 줄. 도형 서식은 무언가 골랐을 때, 표는 표를 골랐을 때만 선다 (PowerPoint 의 상황 탭).
-//                 탭을 두 번 누르면 도구 줄만 접는다 · ← → 로 탭을 옮긴다
+//   FormatBar     고른 요소 곁의 서식 띠. 간단히(자주 쓰는 것 한 줄) ↔ 전체(홈 · 도형 서식 · 표 탭)를 띠 오른쪽 끝 단추 하나(F)로 바꾼다
+//                 요소 위에 둘 자리가 있으면 위, 없으면 아래. 무대 밖으로 나가지 않게 당긴다
+//     Quick       간단히: 글자 크기 · 굵게 · 기울임 · 밑줄 · 글꼴 색 · 가로 맞춤 · 채우기 (고른 것에 닿는 것만)
+//   InsertStrip   무대 도구 띠의 「삽입」이 그 바로 아래에 펴는 줄 — 고를 것이 없어도 쓰는 일이라 서식 띠와 나눴다
 //   Grp · Field   도구 묶음(좁아도 묶음째 접힌다) · 값 칸(Enter 입힘 · Esc 되돌림)
 //     HomeTab     클립보드(붙여 넣기 · 잘라내기 · 복사 · 서식 복사) · 글꼴(이름 · 크기 · 서식 지우기 · 굵게 … 취소선 · 문자 간격 · 대/소문자 · 강조 색 · 글꼴 색)
 //                 · 단락(글머리 기호 · 번호 · 목록 수준 · 가로 맞춤 · 줄 간격 · 텍스트 맞춤) · 그리기(정렬 · 맞춤 · 복제 · 삭제)
 //                 글꼴 · 크기 · 간격 · 대소문자 · 색 · 강조 색은 글자를 골라 두었으면 그 글자에만 (rt.js textStyle)
 //     FontList    찾기 칸이 붙은 글꼴 목록
-//     InsertTab   새 슬라이드 · 표(칸 고르기) · 그림 · 글상자 · 도형 · 기호
+//     InsertTab   새 슬라이드 · 표(칸 고르기) · 그림 · 글상자 · 도형 · 기호 (InsertStrip 이 그린다)
 //     ShapeTab    채우기 · 윤곽선(색 · 두께 · 대시) · 그림자 · 모서리 · 투명도 · 정렬 · 맞춤 · 크기(cm)
 //     TableTab    행 · 열 넣기와 지우기 · 표 지우기 · 칸 채우기
 //   Pop           단추 아래로 여는 작은 판: 색 · 표 칸 · 기호가 함께 쓴다
@@ -21,11 +23,13 @@
 // 글을 고치는 중에도 쓰는 단추(굵게 · 색 · 기호 …)는 누를 때 포커스를 뺏지 않는다(onMouseDown preventDefault).
 // 뺏으면 고치던 글이 끝나 고른 글자가 풀리고, 고른 글자에만 입히는 굵게 · 색이 글 전체로 간다.
 //
-// 띠는 처음에 접혀 있다 (2026.11.25 사용자 결정) — 말로만 만드는 사람에게는 무대가 넓은 편이 낫고, 도구가 필요한 사람만
-// 무대 도구 띠의 「서식」(F)으로 꺼낸다. 펼침 · 고른 탭은 이 PC 에만 기억한다. 접어도 슬라이드 안 편집(손잡이 · Ctrl+B · Ctrl+D …)은 그대로다.
-// 2026.11.27 : 한 줄에 모은 도구를 탭으로 나눴다. PowerPoint 를 쓰던 사람이 찾는 자리(홈의 글꼴 · 단락, 삽입의 표, 도형 서식의 크기)에 둔다
+// 2026.11.25 사용자 결정 : 말로만 만드는 사람에게는 무대가 넓은 편이 낫다 — 아무것도 고르지 않으면 서식 도구가 하나도 서지 않는다.
+// 2026.11.27 : 한 줄에 모은 도구를 탭으로 나눴다. PowerPoint 를 쓰던 사람이 찾는 자리(홈의 글꼴 · 단락, 도형 서식의 크기)에 둔다
+// 2026.11.30 : 무대 맨 위 리본을 걷고 고른 요소 곁으로 옮겼다. 리본은 여는 단추(도구 띠의 「서식」)와 닫는 단추(띠 오른쪽 위)가 갈라져 있었고
+//   「숨김 · 탭만 · 펼침」 세 상태를 외워야 했다. 서식이 필요한 때는 늘 무언가를 고른 때라, 고르기를 여닫기로 쓴다.
+//   간단히 · 전체만 이 PC 에 기억한다 — 손으로 많이 고치는 사람은 전체를 켜 두면 늘 전체로 뜬다
 import { open } from "@tauri-apps/plugin-dialog";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { create } from "zustand";
 import { api, deckUrl } from "../lib/api";
 import { IMAGE_EXT } from "../lib/attach";
@@ -113,6 +117,8 @@ const MARKS = ["#FFFF00", "#00FF00", "#00FFFF", "#FF00FF", "#FFC000", "#FF8080",
 // 테마 색 — 덱 theme.css 의 변수. 원본에도 var(--…) 로 쓴다: 테마를 바꾸면 따라 바뀐다
 const THEME: [string, Key][] = [["--ink", "rbInk"], ["--accent", "rbAccent"], ["--muted", "rbMuted"], ["--line", "rbLineC"], ["--soft", "rbSoft"], ["--paper", "rbPaper"]];
 const WEIGHTS = [1, 2, 3, 4, 6, 8];
+// 가로 맞춤 — 홈 · 간단히가 함께 쓴다
+const ALIGNS = [["left", "rbLeft", "M2.5 4h11M2.5 7h7M2.5 10h11M2.5 13h7"], ["center", "rbCenter", "M2.5 4h11M4.5 7h7M2.5 10h11M4.5 13h7"], ["right", "rbRight", "M2.5 4h11M6.5 7h7M2.5 10h11M6.5 13h7"], ["justify", "rbJustify", "M2.5 4h11M2.5 7h11M2.5 10h11M2.5 13h7"]] as const;
 // 줄 간격 — PowerPoint 목록과 같은 수
 const LINE_HEIGHTS = [1, 1.15, 1.5, 2, 2.5, 3];
 // 문자 간격 (pt): PowerPoint 「문자 간격」 목록
@@ -148,22 +154,15 @@ const SHAPE_SETS: [Key, [string, Key, string][]][] = [
 ];
 /** 쪽 1px → cm (96px = 1in = 2.54cm) */
 const CM = 2.54 / 96;
-const SHOWN_KEY = "claudeppt.ribbon";
+const FULL_KEY = "claudeppt.fmtFull";
 const TAB_KEY = "claudeppt.ribbonTab";
-const MINI_KEY = "claudeppt.ribbonMini";
-export const useRibbon = create<{ shown: boolean; tab: Tab; mini: boolean; toggle: () => void; setTab: (t: Tab) => void; setMini: (v: boolean) => void }>()((set, get) => ({
-	shown: (() => { try { return localStorage.getItem(SHOWN_KEY) === "1"; } catch { return false; } })(),
-	tab: (() => { try { const v = localStorage.getItem(TAB_KEY); return v === "insert" || v === "shape" ? v : "home"; } catch { return "home"; } })(),
-	// 탭을 두 번 누르면 도구 줄만 접는다 (PowerPoint 리본 최소화): 무대를 넓게 쓰면서 탭은 남긴다
-	mini: (() => { try { return localStorage.getItem(MINI_KEY) === "1"; } catch { return false; } })(),
-	setMini: (mini) => {
-		set({ mini });
-		try { localStorage.setItem(MINI_KEY, mini ? "1" : "0"); } catch {}
-	},
+export const useFormatBar = create<{ full: boolean; tab: Tab; toggle: () => void; setTab: (t: Tab) => void }>()((set, get) => ({
+	full: (() => { try { return localStorage.getItem(FULL_KEY) === "1"; } catch { return false; } })(),
+	tab: (() => { try { const v = localStorage.getItem(TAB_KEY); return v === "shape" ? v : "home"; } catch { return "home"; } })(),
 	toggle: () => {
-		const shown = !get().shown;
-		set({ shown });
-		try { localStorage.setItem(SHOWN_KEY, shown ? "1" : "0"); } catch {}
+		const full = !get().full;
+		set({ full });
+		try { localStorage.setItem(FULL_KEY, full ? "1" : "0"); } catch {}
 	},
 	setTab: (tab) => {
 		set({ tab });
@@ -223,67 +222,177 @@ interface Ctx {
 	onAsk?: () => void;
 }
 
-export function Ribbon({ win, info, placing, off, onAsk }: { win: React.MutableRefObject<Window | null>; info: SelInfo | null; placing: string | null; off: boolean; onAsk?: () => void }) {
+/** 서식 띠가 놓일 무대 — 쪽의 무대 안 자리(left · top)와 배율, 무대 크기. 띠는 쪽(.sheet) 안에 그려 쪽과 함께 굴러간다 */
+export interface Anchor { left: number; top: number; scale: number; w: number; h: number }
+
+export function FormatBar({ win, info, onAsk, at }: { win: React.MutableRefObject<Window | null>; info: SelInfo; onAsk?: () => void; at: Anchor }) {
 	const t = useT();
-	const tool = useDeck((s) => s.tool);
-	const setTool = useDeck((s) => s.setTool);
-	const saved = useRibbon((s) => s.tab);
-	const setTab = useRibbon((s) => s.setTab);
-	const mini = useRibbon((s) => s.mini);
-	const setMini = useRibbon((s) => s.setMini);
+	const full = useFormatBar((s) => s.full);
+	const toggle = useFormatBar((s) => s.toggle);
+	const saved = useFormatBar((s) => s.tab);
+	const setTab = useFormatBar((s) => s.setTab);
 	const vars = useThemeVars();
 	const [mark, setMark] = useState("#FFFF00");
 	const send = (cmd: string, v?: unknown) => tell(win.current, { t: "cmd", cmd, v });
-	/** 넣기 — 긋는 도구였으면 고르기로 돌린다 (모드가 먼저 가야 슬라이드 창이 명령을 받는다) */
-	const insert = (kind: string) => {
-		if (tool !== "select") setTool("select");
-		send("place", placing === kind ? null : kind);
-	};
-	// 그리기 대기 중 Esc — 단추를 누른 뒤라 포커스가 앱에 있으면 슬라이드 창이 Esc 를 못 받는다
-	useEffect(() => {
-		if (!placing) return;
-		const k = (e: KeyboardEvent) => { if (e.key === "Escape") { send("place", null); e.stopImmediatePropagation(); } };
-		addEventListener("keydown", k, true);
-		return () => removeEventListener("keydown", k, true);
-	}, [placing]);
-	// 도형 서식 · 표는 상황 탭이다: 고른 것이 없으면 도형 서식을, 표가 아니면 표를 숨기고 홈을 보인다.
-	// 기억한 탭은 그대로 둔다: 다시 고르면 그 탭으로 돌아온다
-	const inTable = !!info?.cell || info?.tag === "table";
-	const tabs: [Tab, Key][] = [["home", "rbHome"], ["insert", "rbInsert"], ...(info ? [["shape", "rbShapeFmt"] as [Tab, Key]] : []), ...(inTable ? [["table", "rbTable"] as [Tab, Key]] : [])];
+	// 서식 띠에서는 넣지 않는다 (넣기는 InsertStrip) — Ctx 를 함께 쓰려고 빈 것을 준다
+	const c: Ctx = { t, info, send, vars, insert: () => {}, placing: null, win, mark, setMark, onAsk };
+	const inTable = !!info.cell || info.tag === "table";
+	const tabs: [Tab, Key][] = [["home", "rbHome"], ["shape", "rbShapeFmt"], ...(inTable ? [["table", "rbTable"] as [Tab, Key]] : [])];
 	const tab: Tab = tabs.some(([k]) => k === saved) ? saved : "home";
-	const c: Ctx = { t, info, send, vars, insert, placing, win, mark, setMark, onAsk };
-	// 접힌 띠에서 두 번 누르면 첫 누름이 펴고 두 번 누르기가 다시 접었다: 방금 편 것이면 두 번 누르기는 편 채로 둔다
-	const opened = useRef(0);
-	const go = (k: Tab) => { setTab(k); if (mini) { setMini(false); opened.current = Date.now(); } };
-	const dbl = () => { if (Date.now() - opened.current > 600) setMini(!mini); };
-	// 탭 줄은 ← → 로 옮겨 다닌다 (탭 목록의 키보드 규칙)
 	const arrow = (e: React.KeyboardEvent, i: number) => {
 		if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
 		const k = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length][0];
-		go(k);
+		setTab(k);
 		document.getElementById(`rb-tab-${k}`)?.focus();
 		e.preventDefault();
 	};
 
+	// 띠는 두 층이다: 요소에 붙는 줄(.fb-row)과, 전체일 때 그 줄에 덧붙는 판(.fb-panel).
+	// 자리는 줄 크기로만 정한다 — 간단히 ↔ 전체를 바꿔도 줄과 그 맨 왼쪽 단추가 움직이지 않아 연 자리에서 닫는다.
+	// 줄: 요소 위 → 아래 → (둘 다 모자라면) 요소 안 위쪽. 위는 쪽 안에 들 때만 쓴다 — 무대 여백으로 나가면 도구 띠(쪽 왼쪽 위)와 겹친다
+	const rowRef = useRef<HTMLDivElement>(null), panelRef = useRef<HTMLDivElement>(null);
+	const [row, setRow] = useState({ w: 0, h: 0 });
+	const [panel, setPanel] = useState({ w: 0, h: 0 });
+	useLayoutEffect(() => {
+		const ro = new ResizeObserver(() => {
+			const r = rowRef.current, p = panelRef.current;
+			setRow(r ? { w: r.offsetWidth, h: r.offsetHeight } : { w: 0, h: 0 });
+			setPanel(p ? { w: p.offsetWidth, h: p.offsetHeight } : { w: 0, h: 0 });
+		});
+		if (rowRef.current) ro.observe(rowRef.current);
+		if (panelRef.current) ro.observe(panelRef.current);
+		return () => ro.disconnect();
+	}, [full]);
+	const GAP = 10, EDGE = 8;
+	const sy = info.y * at.scale, sb = (info.y + info.h) * at.scale;
+	const minY = -at.top + EDGE, maxY = at.h - at.top - row.h - EDGE;
+	const above = sy - GAP - row.h, below = sb + GAP;
+	const onTop = above >= -EDGE;
+	const y = onTop ? above : below <= maxY ? below : Math.max(minY, Math.min(maxY, sy + GAP));
+	const x = Math.max(-at.left + EDGE, Math.min(at.w - at.left - row.w - EDGE, info.x * at.scale));
+	// 판: 요소에서 먼 쪽으로 연다(요소를 가리지 않게). 그쪽에 자리가 없으면 반대쪽으로
+	const roomUp = at.top + y - EDGE, roomDown = at.h - (at.top + y + row.h) - EDGE;
+	const panelUp = onTop ? panel.h <= roomUp || roomUp > roomDown : !(panel.h <= roomDown || roomDown > roomUp);
+	const px = Math.max(-(at.left + x) + EDGE, Math.min(0, at.w - at.left - x - panel.w - EDGE));
+	// 색 · 목록 판은 아래로 열면 무대 끝에 잘릴 때 위로 연다
+	const low = at.top + y + row.h + (full && !panelUp ? panel.h : 0);
+	const up = low + 300 > at.h;
+
 	return (
-		<div className={"ribbon" + (off ? " off" : "") + (mini ? " mini" : "")} role="toolbar" aria-label={t("rbRibbon")} title={off ? t("rbOff") : undefined}>
-			<div className="rb-tabs" role="tablist">
-				{tabs.map(([k, label], i) => (
-					<button key={k} id={`rb-tab-${k}`} role="tab" className={k === "shape" || k === "table" ? "ctx" : undefined} aria-selected={!mini && tab === k} aria-controls="rb-panel" tabIndex={tab === k ? 0 : -1}
-						title={t("rbTabHint")} onMouseDown={hold} onClick={() => go(k)} onDoubleClick={dbl} onKeyDown={(e) => arrow(e, i)}>{t(label)}</button>
-				))}
-				<button className="rb-close" onClick={() => useRibbon.getState().toggle()} title={`${t("rbHide")} (F)`} aria-label={t("rbHide")}>
-					<Icon d="M4 10l4-4 4 4" />
+		<div className={"ribbon fmtbar" + (up ? " up" : "")} role="toolbar" aria-label={t("rbRibbon")}
+			style={{ left: x, top: y, visibility: row.w ? undefined : "hidden" }} onClick={(e) => e.stopPropagation()}>
+			<div ref={rowRef} className="fb-row" style={{ maxWidth: at.w - EDGE * 2 }}>
+				{/* 간단히 ↔ 전체 — 줄 맨 왼쪽에 고정. 고른 요소 바로 곁이라 손이 먼저 닿는 자리다 */}
+				<button className="fb-toggle" aria-expanded={full} aria-controls="rb-panel" onMouseDown={hold} onClick={toggle} title={`${full ? t("fbLess") : t("fbMore")} (F)`} aria-label={full ? t("fbLess") : t("fbMore")}>
+					<Icon d={full === panelUp ? "M4 6l4 4 4-4" : "M4 10l4-4 4 4"} />
+					<span>{full ? t("fbLess") : t("fbMore")}</span>
 				</button>
+				<i className="sep" />
+				{full ? (
+					<span className="rb-tabs" role="tablist">
+						{tabs.map(([k, label], i) => (
+							<button key={k} id={`rb-tab-${k}`} role="tab" className={k === "table" ? "ctx" : undefined} aria-selected={tab === k} aria-controls="rb-panel" tabIndex={tab === k ? 0 : -1}
+								onMouseDown={hold} onClick={() => setTab(k)} onKeyDown={(e) => arrow(e, i)}>{t(label)}</button>
+						))}
+					</span>
+				) : <Quick {...c} />}
+				{onAsk && (
+					<button className="rb-ask" onClick={onAsk} title={t("askElHint")} aria-label={t("askEl")}>
+						<Icon d="M3 3.5h10v7H7.5L4.5 13v-2.5H3z" />
+						<span>{t("askEl")}</span>
+					</button>
+				)}
 			</div>
-			{!mini && (
-				<div className="rb-tools" id="rb-panel" role="tabpanel" aria-labelledby={`rb-tab-${tab}`}>
-					{tab === "home" && <HomeTab {...c} />}
-					{tab === "insert" && <InsertTab {...c} />}
-					{tab === "shape" && <ShapeTab {...c} />}
-					{tab === "table" && <TableTab {...c} />}
+			{full && (
+				<div ref={panelRef} className={"fb-panel" + (panelUp ? " to-up" : "")} style={{ left: px, maxWidth: at.w - EDGE * 2, visibility: panel.w ? undefined : "hidden" }}>
+					<div className="rb-tools" id="rb-panel" role="tabpanel" aria-labelledby={`rb-tab-${tab}`}>
+						{tab === "home" && <HomeTab {...c} onAsk={undefined} />}
+						{tab === "shape" && <ShapeTab {...c} />}
+						{tab === "table" && <TableTab {...c} />}
+					</div>
 				</div>
 			)}
+		</div>
+	);
+}
+
+/** 간단히 — 고른 것을 손볼 때 가장 자주 누르는 것만. 고른 것에 닿지 않는 묶음은 아예 세우지 않는다(흐린 단추를 늘어놓지 않는다) */
+function Quick({ t, info, send, vars }: Ctx) {
+	const text = !!info && !info.image;
+	const pt = info ? Math.round(info.size * 0.75 * 10) / 10 : null;
+	const align = info?.align === "start" ? "left" : info?.align === "end" ? "right" : info?.align;
+	return (
+		<>
+			{text && (
+				<Grp label={t("rbFont")}>
+					<SizeField t={t} pt={pt} send={send} disabled={false} />
+					<button aria-pressed={!!info?.bold} onMouseDown={hold} onClick={() => send("toggle", "bold")} title={`${t("rbBold")} (Ctrl+B)`} aria-label={t("rbBold")}><b className="glyph">가</b></button>
+					<button aria-pressed={!!info?.italic} onMouseDown={hold} onClick={() => send("toggle", "italic")} title={`${t("rbItalic")} (Ctrl+I)`} aria-label={t("rbItalic")}><i className="glyph">가</i></button>
+					<button aria-pressed={!!info?.underline} onMouseDown={hold} onClick={() => send("toggle", "underline")} title={`${t("rbUnderline")} (Ctrl+U)`} aria-label={t("rbUnderline")}><u className="glyph">가</u></button>
+					<ColorPop label={t("rbFontColor")} current={info?.color} disabled={false} vars={vars} onPick={(v) => send("color", v)}>
+						<span className="glyph">가</span>
+					</ColorPop>
+				</Grp>
+			)}
+			{text && (
+				<Grp label={t("rbParagraph")}>
+					{ALIGNS.slice(0, 3).map(([v, k, d]) => (
+						<button key={v} aria-pressed={align === v} onMouseDown={hold} onClick={() => send("align", v)} title={t(k)} aria-label={t(k)}><Icon d={d} /></button>
+					))}
+				</Grp>
+			)}
+			{(info?.cell || (info?.box && !info.image)) && (
+				<Grp label={t("rbShapeStyle")}>
+					<ColorPop label={info?.cell ? t("rbCellFill") : t("rbFill")} current={info?.fill} disabled={false} vars={vars} onPick={(v) => send("fill", v)} onNone={() => send("fill", "transparent")}>
+						<Icon d="M3 9l5-5 5 5-5 5zM12.5 11.5c0 1 .7 1.5 1 1.5" />
+					</ColorPop>
+				</Grp>
+			)}
+		</>
+	);
+}
+
+/** 글자 크기 칸 + 크기 목록 — 간단히 · 홈이 함께 쓴다 */
+function SizeField({ t, pt, send, disabled }: { t: Ctx["t"]; pt: number | null; send: Ctx["send"]; disabled: boolean }) {
+	const commit = (text: string) => {
+		const v = parseFloat(text.replace(",", "."));
+		if (v > 0 && v <= 400 && v !== pt) send("size", v);
+	};
+	return (
+		<>
+			<Field className="size" value={pt == null ? "" : String(pt)} commit={commit} label={t("rbFontSize")} disabled={disabled} mono />
+			<button className="rb-sizes" disabled={disabled} title={t("rbFontSize")} aria-label={t("rbFontSize")}
+				onClick={(e) => openMenu(e, SIZES.map((s) => ({ label: String(s), checked: s === pt, run: () => send("size", s) })))}><Caret /></button>
+		</>
+	);
+}
+
+/** 삽입 줄 — 무대 도구 띠의 「삽입」 바로 아래에 펴진다. 무언가 넣으면 닫힌다 (넣은 것이 줄에 가리지 않게) */
+export function InsertStrip({ win, info, placing, onDone }: { win: React.MutableRefObject<Window | null>; info: SelInfo | null; placing: string | null; onDone: () => void }) {
+	const t = useT();
+	const tool = useDeck((s) => s.tool);
+	const setTool = useDeck((s) => s.setTool);
+	const vars = useThemeVars();
+	const send = (cmd: string, v?: unknown) => { tell(win.current, { t: "cmd", cmd, v }); onDone(); };
+	/** 넣기 — 긋는 도구였으면 고르기로 돌린다 (모드가 먼저 가야 슬라이드 창이 명령을 받는다) */
+	const insert = (kind: string) => {
+		if (tool !== "select") setTool("select");
+		tell(win.current, { t: "cmd", cmd: "place", v: placing === kind ? null : kind });
+		onDone();
+	};
+	const ref = useRef<HTMLDivElement>(null);
+	// 밖을 누르거나 Esc 면 닫는다 — 줄 안의 판(표 칸 · 도형 · 기호)이 먼저 Esc 를 받아 제 판만 닫는다
+	useEffect(() => {
+		const k = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node) && !(e.target as Element).closest?.("[data-insert-toggle]")) onDone(); };
+		const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !ref.current?.querySelector(".rb-menu")) onDone(); };
+		addEventListener("mousedown", k);
+		addEventListener("keydown", esc);
+		return () => { removeEventListener("mousedown", k); removeEventListener("keydown", esc); };
+	}, [onDone]);
+	const c: Ctx = { t, info, send, vars, insert, placing, win, mark: "", setMark: () => {} };
+	return (
+		<div ref={ref} className="ribbon insstrip" role="toolbar" aria-label={t("rbInsert")}>
+			<div className="rb-tools"><InsertTab {...c} onDone={onDone} /></div>
 		</div>
 	);
 }
@@ -315,10 +424,6 @@ function HomeTab({ t, info, send, vars, mark, setMark, onAsk }: Ctx) {
 		if (pt == null) return;
 		const next = d > 0 ? SIZES.find((s) => s > pt + 0.05) ?? pt + 8 : [...SIZES].reverse().find((s) => s < pt - 0.05) ?? Math.max(1, pt - 1);
 		send("size", next);
-	};
-	const sizeCommit = (text: string) => {
-		const v = parseFloat(text.replace(",", "."));
-		if (v > 0 && v <= 400 && v !== pt) send("size", v);
 	};
 	// 글꼴 이름: 비우면 직접 준 글꼴을 걷어 덱(테마) 글꼴로 돌아간다
 	const fontCommit = (text: string) => {
@@ -352,9 +457,7 @@ function HomeTab({ t, info, send, vars, mark, setMark, onAsk }: Ctx) {
 			<Grp label={t("rbFont")}>
 				<Field className="font" value={info?.font ?? ""} commit={fontCommit} label={t("rbFont")} disabled={noText} placeholder={t("rbFontTheme")} />
 				<FontList t={t} disabled={noText} current={info?.font ?? ""} pick={(f) => send("font", f ? `'${f}', sans-serif` : "")} />
-				<Field className="size" value={pt == null ? "" : String(pt)} commit={sizeCommit} label={t("rbFontSize")} disabled={noText} mono />
-				<button className="rb-sizes" disabled={noText} title={t("rbFontSize")} aria-label={t("rbFontSize")}
-					onClick={(e) => openMenu(e, SIZES.map((s) => ({ label: String(s), checked: s === pt, run: () => send("size", s) })))}><Caret /></button>
+				<SizeField t={t} pt={pt} send={send} disabled={noText} />
 				<button disabled={noText} onMouseDown={hold} onClick={() => step(1)} title={t("rbGrow")} aria-label={t("rbGrow")}><span className="glyph">가<sup>+</sup></span></button>
 				<button disabled={noText} onMouseDown={hold} onClick={() => step(-1)} title={t("rbShrink")} aria-label={t("rbShrink")}><span className="glyph">가<sup>−</sup></span></button>
 				<button disabled={noText} onMouseDown={hold} onClick={() => send("clear")} title={t("rbClear")} aria-label={t("rbClear")}>
@@ -396,7 +499,7 @@ function HomeTab({ t, info, send, vars, mark, setMark, onAsk }: Ctx) {
 					<Icon d="M2.5 3h11M7 6.5h6.5M7 9.5h6.5M2.5 13h11M3 6l2 2-2 2" />
 				</button>
 				<i className="sep thin" />
-				{([["left", "rbLeft", "M2.5 4h11M2.5 7h7M2.5 10h11M2.5 13h7"], ["center", "rbCenter", "M2.5 4h11M4.5 7h7M2.5 10h11M4.5 13h7"], ["right", "rbRight", "M2.5 4h11M6.5 7h7M2.5 10h11M6.5 13h7"], ["justify", "rbJustify", "M2.5 4h11M2.5 7h11M2.5 10h11M2.5 13h7"]] as const).map(([v, k, d]) => (
+				{ALIGNS.map(([v, k, d]) => (
 					<button key={v} disabled={noText} aria-pressed={align === v} onMouseDown={hold} onClick={() => send("align", v)} title={t(k)} aria-label={t(k)}><Icon d={d} /></button>
 				))}
 				<button disabled={noText} title={t("rbLineHeight")} aria-label={t("rbLineHeight")}
@@ -503,7 +606,7 @@ function Arrange({ t, info, send }: Pick<Ctx, "t" | "info" | "send">) {
 	);
 }
 
-function InsertTab({ t, info, send, insert, placing, win }: Ctx) {
+function InsertTab({ t, info, send, insert, placing, win, onDone }: Ctx & { onDone: () => void }) {
 	const tool = useDeck((s) => s.tool);
 	const setTool = useDeck((s) => s.setTool);
 	const toSelect = () => { if (tool !== "select") setTool("select"); };
@@ -512,7 +615,7 @@ function InsertTab({ t, info, send, insert, placing, win }: Ctx) {
 	return (
 		<>
 			<Grp label={t("rbSlides")}>
-				<button className="wide" onClick={() => { const st = useDeck.getState(); void st.addSlide(st.current + 1); }} title={t("rbNewSlide")}>
+				<button className="wide" onClick={() => { const st = useDeck.getState(); void st.addSlide(st.current + 1); onDone(); }} title={t("rbNewSlide")}>
 					<Icon><rect x="1.5" y="3" width="11" height="8" rx="1" /><path d="M12.5 11.5v3M11 13h3" /></Icon>{t("rbNewSlide")}
 				</button>
 			</Grp>
@@ -535,7 +638,7 @@ function InsertTab({ t, info, send, insert, placing, win }: Ctx) {
 				</Pop>
 			</Grp>
 			<Grp label={t("rbImages")}>
-				<button className="wide" onClick={() => insertImage(win, t("rbImage"), toSelect)} title={t("rbImage")}>
+				<button className="wide" onClick={() => { onDone(); void insertImage(win, t("rbImage"), toSelect); }} title={t("rbImage")}>
 					<Icon><rect x="2" y="3" width="12" height="10" rx="1" /><path d="M2.5 11.5l3.5-3.5 3 3 2-2 2.5 2.5" /><circle cx="10.5" cy="6" r="1" /></Icon>{t("rbImage")}
 				</button>
 			</Grp>
@@ -564,7 +667,7 @@ function InsertTab({ t, info, send, insert, placing, win }: Ctx) {
 				</Pop>
 			</Grp>
 			<Grp label={t("linkInsert")}>
-				<button className="wide" onMouseDown={hold} onClick={() => useFind.getState().show("link")} disabled={!info?.text} title={`${t("linkInsert")} (Ctrl+K)`}>
+				<button className="wide" onMouseDown={hold} onClick={() => { useFind.getState().show("link"); onDone(); }} disabled={!info?.text} title={`${t("linkInsert")} (Ctrl+K)`}>
 					<Icon d="M7 9a3 3 0 0 0 4.2 0l2-2a3 3 0 0 0-4.2-4.2l-.8.8M9 7a3 3 0 0 0-4.2 0l-2 2a3 3 0 0 0 4.2 4.2l.8-.8" />{t("linkInsert")}
 				</button>
 			</Grp>
