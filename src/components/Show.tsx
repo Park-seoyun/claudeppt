@@ -3,7 +3,7 @@
 // 목차
 //   useView       확대 배율(null 이면 창에 맞춤) · 메모 칸 펼침 · 슬라이드 쇼 켬. 펼침은 이 PC 에만 기억한다
 //   ZOOMS · zoomStep   배율 단계 (PowerPoint 확대/축소 단추와 같은 걸음) · Ctrl+휠 · 단추가 함께 쓴다
-//   StageStatus   쪽 번호 · 메모 · 슬라이드 쇼 · 축소 · 배율 · 확대 · 창에 맞춤
+//   StageStatus   쪽 번호 · 보기 전환 · 조작 안내 · 메모 · 슬라이드 쇼 · 축소 · 배율 · 확대 · 창에 맞춤
 //   NotesPane     지금 쪽의 발표자 메모. 칸을 떠날 때 deck.json 에 쓴다 (Ctrl+Z 로 되돌린다)
 //   SlideShow     창을 가득 채워 한 쪽씩. → · Space · Enter · 누르기 다음, ← · Backspace 이전, Home · End, Esc 끝. 쪽 번호를 치고 Enter 로 그 쪽
 //                 슬라이드 창은 보기 모드로 띄우고 위를 투명한 판으로 덮는다 — 포커스가 슬라이드 창으로 가면 키가 쇼에 오지 않는다
@@ -54,7 +54,10 @@ export function startShow(from?: number) {
 
 const Ico = ({ d }: { d: string }) => <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden><path d={d} /></svg>;
 
-export function StageStatus({ fit, scale }: { fit: number; scale: number }) {
+/** 안내 글의 [키] 를 키 모양으로 — 글 사이에서 누를 키가 먼저 눈에 띈다 */
+const Keys = ({ text }: { text: string }) => <>{text.split(/\[([^\]]+)\]/).map((x, i) => (i % 2 ? <kbd key={i}>{x}</kbd> : x))}</>;
+
+export function StageStatus({ fit, scale, hint }: { fit: number; scale: number; hint?: string }) {
 	const t = useT();
 	const n = useDeck((s) => s.deck?.slides.length || 0);
 	const current = useDeck((s) => s.current);
@@ -70,7 +73,9 @@ export function StageStatus({ fit, scale }: { fit: number; scale: number }) {
 				<button aria-pressed={!flow} onClick={() => setFlow(false)} title={`${t("single")} (S)`}>{t("single")}</button>
 				<button aria-pressed={flow} onClick={() => setFlow(true)} title={`${t("flow")} (S)`}>{t("flow")}</button>
 			</span>
-			<i className="grow" />
+			<i className="sep" />
+			{/* 조작 안내 — 자리를 고정해 글이 바뀌어도 옆 단추가 움직이지 않는다. 좁으면 끝을 줄여 보이고, 올리면 전체 글 */}
+			<span className="st-hint" role="status" title={hint?.replace(/[[\]]/g, "")}>{hint && <Keys text={hint} />}</span>
 			<button aria-pressed={notes} onClick={toggleNotes} title={t("notesHint")}>
 				<Ico d="M3 3.5h10v9H3zM5.5 6.5h5M5.5 9h3.5" /><span>{t("notes")}</span>
 			</button>

@@ -264,8 +264,6 @@ export function Ribbon({ win, info, placing, off, onAsk }: { win: React.MutableR
 		document.getElementById(`rb-tab-${k}`)?.focus();
 		e.preventDefault();
 	};
-	const hint = placing ? t("rbPlaceHint") : info?.painter ? t("rbPaintHint") : mini ? "" : !info && tab !== "insert" ? t("rbPickHint") : tab === "table" && !info?.cell ? t("rbCellHint")
-		: (info?.count ?? 0) > 1 ? t("rbMany").replace("{n}", String(info!.count)) : "";
 
 	return (
 		<div className={"ribbon" + (off ? " off" : "") + (mini ? " mini" : "")} role="toolbar" aria-label={t("rbRibbon")} title={off ? t("rbOff") : undefined}>
@@ -274,7 +272,6 @@ export function Ribbon({ win, info, placing, off, onAsk }: { win: React.MutableR
 					<button key={k} id={`rb-tab-${k}`} role="tab" className={k === "shape" || k === "table" ? "ctx" : undefined} aria-selected={!mini && tab === k} aria-controls="rb-panel" tabIndex={tab === k ? 0 : -1}
 						title={t("rbTabHint")} onMouseDown={hold} onClick={() => go(k)} onDoubleClick={dbl} onKeyDown={(e) => arrow(e, i)}>{t(label)}</button>
 				))}
-				{hint && <span className="rb-hint" role="status">{hint}</span>}
 				<button className="rb-close" onClick={() => useRibbon.getState().toggle()} title={`${t("rbHide")} (F)`} aria-label={t("rbHide")}>
 					<Icon d="M4 10l4-4 4 4" />
 				</button>
