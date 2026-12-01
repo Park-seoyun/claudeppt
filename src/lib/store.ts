@@ -199,6 +199,8 @@ interface S {
 	toggleSkip: (i: number) => void;
 	/** 화면 전환 — ids 의 쪽에 같은 값을 쓴다(「모두 적용」이면 모든 쪽). null 이면 걷는다. 한 걸음으로 되돌린다 */
 	setTransition: (ids: string[], tr: Transition | null) => Promise<void>;
+	/** deck.json 을 한 번에 고친다 — 되돌리기 한 칸 (슬라이드 쇼 설정 · 쇼 재구성 · 예행 연습 시간) */
+	editDeck: (fn: (d: Deck) => Deck) => Promise<void>;
 	/** 머리글/바닥글 — "all" 이면 덱 값으로 쓰고 쪽마다 다르게 둔 것을 걷는다(「모두 적용」), ids 면 그 쪽만 다르게(「적용」). 한 걸음으로 되돌린다 */
 	setHeaderFooter: (hf: HeaderFooter, scope: "all" | string[]) => Promise<void>;
 	/** 머리글/바닥글 「메모 및 유인물」 — 덱에 하나 (인쇄가 쓴다) */
@@ -1384,6 +1386,10 @@ export const useDeck = create<S>()((set, get) => ({
 		const deck = get().deck;
 		if (!deck?.slides[i]) return;
 		await get().saveDeck({ ...deck, slides: deck.slides.map((s, k) => (k === i ? { ...s, skip: s.skip ? undefined : true } : s)) });
+	}),
+	editDeck: (fn) => deckStep(get, async () => {
+		const deck = get().deck;
+		if (deck) await get().saveDeck(fn(deck));
 	}),
 	setTransition: (ids, tr) => deckStep(get, async () => {
 		const deck = get().deck;
