@@ -404,8 +404,8 @@ export function SlideShow() {
 			const done = () => { e.preventDefault(); e.stopImmediatePropagation(); };
 			// 모든 슬라이드 보기가 열려 있으면 그 창의 키만 — Esc · G 로 닫는다
 			if (tl.grid) { if (["Escape", "g", "G", "-"].includes(e.key)) tl.set({ grid: false }); return done(); }
-			// 대화형 자동 진행(키오스크) — 키로 넘기지 않는다. Esc 만 쇼를 끝낸다 (PowerPoint 와 같다)
-			if (kiosk && e.key !== "Escape") return done();
+			// 대화형 자동 진행(키오스크) — 키로 넘기지 않는다. Esc 만 쇼를 끝낸다 (PowerPoint 와 같다). 쇼를 연 뒤의 설정을 본다
+			if (useDeck.getState().deck?.show?.type === "kiosk" && e.key !== "Escape") return done();
 			const act = previewNow ? null : showKeyAction(e);
 			if (act) {
 				if (act.a === "tool") tl.set({ tool: act.tool, laser: null, zoom: null });
@@ -474,7 +474,7 @@ export function SlideShow() {
 		if (ended || preview || tr?.after == null || rehearse || (setup.manual && !kiosk)) return;
 		const id = setTimeout(() => goRef.current(1), (tr.dur + tr.after) * 1000);
 		return () => clearTimeout(id);
-	}, [current, ended, preview, tr?.dur, tr?.after]);
+	}, [current, ended, preview, tr?.dur, tr?.after, rehearse, setup.manual, kiosk]);
 	// 끝 화면도 보는 사람 화면에
 	useEffect(() => { toAud({ t: "ended", on: ended }); }, [ended]);
 	goRef.current = go;
