@@ -367,7 +367,8 @@ body.rail-dragging, body.rail-dragging * { cursor: grabbing !important; user-sel
 .thumb iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; pointer-events: none; }
 /* 구운 미리보기 (2026.12.02 thumbs.ts) — 처음 굽기 전에는 흰 쪽 바탕만 (대개 쪽 바탕이 희다. 바탕이 어두운 덱은 잠깐 희게 보인다) */
 .thumb .thumb-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; pointer-events: none; user-select: none; }
-.thumb .thumb-wait { position: absolute; inset: 0; background: #fff; opacity: 0.92; }
+/* 첫 그림을 굽는 동안 — 흰 상자 대신 스켈레톤 (2026.12.02 · 어두운 화면에서 쪽 목록이 하얗게 번쩍였다) */
+.thumb .thumb-wait { position: absolute; inset: 0; }
 .thumb-bake { position: fixed; left: 0; top: 0; width: 0; height: 0; overflow: visible; opacity: 0; pointer-events: none; z-index: -1; }
 .thumb-bake iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; }
 
@@ -1804,6 +1805,12 @@ textarea.field { height: auto; padding: 8px 10px; line-height: 1.5; resize: vert
 .rail-mine .n { font: 10.5px var(--mono); color: var(--faint); }
 .rail-item.locked .no span:first-child { color: var(--faint); }
 .slide-locked { display: grid; place-items: center; background: var(--raise); color: var(--faint); font-size: 12px; border-radius: 2px; outline: 1px dashed var(--hair-2); outline-offset: -1px; }
+/* 스켈레톤 — 쪽 그림 · 최근 카드가 처음 읽히는 동안의 빈 틀 (2026.12.02). 빈 칸에 쪽이 툭 튀어나오거나 「없습니다」가 떴다가 바뀌며 아래가 밀리던 것을 줄인다.
+   우물보다 한 단 밝은 바탕에 옅은 빛이 지나간다. 다 읽히면 그 자리에 쪽이 들어선다 — 틀과 쪽의 크기가 같아 자리가 흔들리지 않는다 */
+.slide-skel, .deck-card .dthumb.skel, .skel-line, .thumb .thumb-wait { background: linear-gradient(100deg, var(--hair) 40%, var(--hair-2) 50%, var(--hair) 60%) 0 0 / 300% 100%; animation: shimmer 1.6s linear infinite; }
+.slide-skel { position: absolute; left: 0; top: 0; border-radius: 2px; pointer-events: none; }
+.skel-card { pointer-events: none; }
+.skel-line { display: block; height: 12px; width: 60%; border-radius: 4px; margin-top: 4px; }
 .pop.assign-board { position: fixed; top: 84px; left: 160px; right: auto; width: auto; max-width: min(720px, calc(100vw - 180px)); max-height: 70vh; display: flex; flex-direction: column; }
 .assign-board .head { display: flex; gap: 8px; align-items: baseline; }
 .assign-board .head .dim { font-size: 11.5px; }
