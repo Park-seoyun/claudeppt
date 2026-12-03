@@ -90,12 +90,10 @@ PPTX 로 내면 글상자 · 도형 · 표 · 차트가 그림이 아니라 Powe
 
 **필요한 것**
 
-| | |
-| - | - |
-| Windows 10 · 11 (64비트) | |
-| [Claude Code](https://claude.com/claude-code) | 이 PC 에 로그인해 둔 구독이나 API 키를 그대로 쓴다. [Codex CLI](https://developers.openai.com/codex/cli) · [Gemini CLI](https://github.com/google-gemini/gemini-cli) 로 바꿔 쓸 수도 있다 |
-| [Git](https://git-scm.com) | 변경 기록을 남기는 데 쓴다 |
-| PowerPoint | 없어도 된다. 있으면 가져온 PPTX 와 내보낸 결과를 PowerPoint 로 그려 비교한다 |
+- Windows 10 · 11 (64비트)
+- [Claude Code](https://claude.com/claude-code): 이 PC 에 로그인해 둔 구독이나 API 키를 그대로 쓴다. [Codex CLI](https://developers.openai.com/codex/cli) · [Gemini CLI](https://github.com/google-gemini/gemini-cli) 로 바꿔 쓸 수도 있다.
+- [Git](https://git-scm.com): 변경 기록을 남기는 데 쓴다.
+- PowerPoint 는 없어도 된다. 있으면 가져온 PPTX 와 내보낸 결과를 PowerPoint 로 그려 비교한다.
 
 > [!NOTE]
 > Decko 의 옛 이름은 ClaudePPT 다. ClaudePPT 가 깔린 PC 는 다음 업데이트에서 Decko 로 바뀌고, 덱과 설정은 그대로 옮겨진다. 함께 쓰는 덱은 팀원 모두 Decko 로 올려야 서로 이어진다.
