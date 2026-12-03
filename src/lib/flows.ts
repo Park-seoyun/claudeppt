@@ -10,6 +10,15 @@ import { useSettings } from "./settings";
 import { me, useDeck } from "./store";
 import { tNow } from "./i18n";
 import { HeldElsewhere } from "./windows";
+import { place } from "./catalog";
+
+/** 처음 화면이 지금 보고 있는 폴더 — Library 가 정하고, 처음 화면을 떠나면 비운다. 거기서 만들거나 가져온 프레젠테이션을 그 폴더에 넣는다.
+ *  2026.12.03 : 폴더를 보면서 만든 프레젠테이션이 미분류로 가서, 돌아와 보면 보던 폴더에 없었다.
+ *  만들기 전에 읽어 둔다 — 새 프레젠테이션을 열면 처음 화면이 내려가며 비운다 */
+export const homeFolder = { id: null as string | null };
+const fileInto = (folder: string | null, dir: string) => {
+	if (folder) useSettings.getState().set((s) => ({ ...s, catalog: place(s.catalog, [dir], folder) }));
+};
 
 /** 저장 폴더 안에서 아직 없는 폴더 이름 — 같은 이름이 있으면 뒤에 번호를 붙인다 */
 export async function freeDir(name: string) {
@@ -29,10 +38,12 @@ const titleOf = (brief: string) => {
  *  2026.11.30 : 주제 없이 자료만 넣어도 시작한다 — 제목은 첫 자료의 이름, 요청은 「자료로 만들어 달라」 */
 export async function startNew(brief: string, template?: string, name?: string) {
 	const s = useSettings.getState().s;
+	const into = homeFolder.id;
 	const staged = useAttach.getState().staged;
 	const title = name ? titleOf(name) : brief.trim() ? titleOf(brief) : staged.length ? titleOf(staged[0].name.replace(/\.[a-z0-9]+$/i, "")) : tNow("untitled");
 	const dir = await freeDir(title);
 	await createDeck(dir, title, s, template);
+	fileInto(into, dir);
 	await useDeck.getState().openProject(dir);
 	const files = staged.length ? await useAttach.getState().flush() : [];
 	const text = brief.trim() || (files.length ? tNow("briefFromFiles") : "");
@@ -74,12 +85,14 @@ export async function importFile(path: string) {
 	const st = useDeck.getState();
 	const name = path.split(/[\\/]/).pop()!.replace(/\.pptx$/i, "");
 	const id = "imp" + Date.now().toString(36);
+	const into = homeFolder.id;
 	const step = (i: number, n: number) => useDeck.setState((s) => ({
 		jobs: s.jobs.some((j) => j.id === id) ? s.jobs.map((j) => (j.id === id ? { ...j, i, n } : j)) : [...s.jobs, { id, label: name, i, n }],
 	}));
 	step(0, 0);
 	try {
 		const { dir, warnings } = await importDeck(path, step);
+		fileInto(into, dir);
 		const ko = useSettings.getState().s.lang === "ko";
 		const names: Record<string, [string, string]> = { emf: ["EMF 그림", "EMF images"], chart: ["차트", "charts"], object: ["개체", "objects"], custGeom: ["자유형 도형", "freeform shapes"] };
 		const differ = warnings.length ? (ko ? "원본과 다를 수 있음: " : "May differ from original: ") + warnings.map((w) => names[w]?.[ko ? 0 : 1] || w).join(" · ") : "";
@@ -98,16 +111,20 @@ export async function importFile(path: string) {
 
 export async function openAny(path: string) {
 	const st = useDeck.getState();
+	const into = homeFolder.id;
 	try {
 		if (/\.pptx$/i.test(path)) return await importFile(path);
 		// 묶음 파일 (sync.rs) : 팀원이 보낸 프레젠테이션을 처음 받는다. 승인 기록을 검증한 뒤 연다
 		if (/\.cpptb$/i.test(path)) {
 			const name = path.split(/[\\/]/).pop()!.replace(/\.cpptb$/i, "");
-			return await st.openProject(await api.syncOpen(path, await freeDir(name)));
+			const dir = await api.syncOpen(path, await freeDir(name));
+			fileInto(into, dir);
+			return await st.openProject(dir);
 		}
 		if (/\.cppt$/i.test(path)) {
 			const name = path.split(/[\\/]/).pop()!.replace(/\.cppt$/i, "");
 			const dir = await api.unpack(path, await freeDir(name));
+			fileInto(into, dir);
 			return await st.openProject(dir);
 		}
 		const dir = /deck\.json$/i.test(path) ? path.replace(/[\\/]deck\.json$/i, "") : path;
@@ -172,6 +189,7 @@ export function parseCpptHtml(text: string): { title: string; size: { w: number;
 async function importCpptHtml(path: string, own: NonNullable<ReturnType<typeof parseCpptHtml>>) {
 	const st = useDeck.getState();
 	const s = useSettings.getState().s;
+	const into = homeFolder.id;
 	const title = own.title || path.split(/[\\/]/).pop()!.replace(/\.html?$/i, "");
 	const dir = await freeDir(title);
 	const deck: Deck = await createDeck(dir, title, s);
@@ -185,5 +203,6 @@ async function importCpptHtml(path: string, own: NonNullable<ReturnType<typeof p
 	}
 	await writeDeck(dir, { ...deck, size: own.size, slides: refs });
 	await api.commit(dir, "HTML 가져옴", me());
+	fileInto(into, dir);
 	await st.openProject(dir);
 }
