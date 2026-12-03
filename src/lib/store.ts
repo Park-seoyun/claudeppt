@@ -24,6 +24,7 @@ import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
 import { api, type Commit, type Hold, join, type Landed, type Sian, type Where } from "./api";
 import { type Deck, newId, readDeck, rethemeCss, slideHtml, type Transition, writeDeck } from "./deck";
+import { changeKinds, templateDiff, updateKey } from "./tplUpdate";
 import { COMP_ID, compFile, detachAll, detachIn, mainFrom, makeIn, newCompId, resetIn, syncSlide } from "./components";
 import { addSection, moveIds, moveSection, normalize, removeIds, removeSection, renameSection } from "./sections";
 import { summarySections, zoomGrid, zoomHtml } from "./zoom";
@@ -742,6 +743,37 @@ function putDeck(get: () => S, set: Setter, deck: Deck, current: number) {
 	});
 }
 
+/** 템플릿 업데이트 검토 (tplUpdate.ts · Figma 「라이브러리 업데이트」 · 2026.12.03) — 이 프레젠테이션의 템플릿이 theme.css 에 베낀 뒤로 바뀌었으면
+ *  무엇이 바뀌었는지 알리고 「업데이트 적용」을 건넨다. 한 업데이트는 이번 실행에서 한 번만 묻고, 「건너뛰기」는 이 PC 가 기억한다 */
+const tplAsked = new Set<string>();
+let tplToast: S["toast"] = null;
+let tplWatch: (() => void) | null = null;
+let tplTimer = 0;
+async function checkTemplate(get: () => S, set: Setter) {
+	const { dir, id, deck } = get();
+	if (remote || get().preview || !deck?.template) return;
+	const tpl = useSettings.getState().s.templates.find((x) => x.id === deck.template);
+	if (!tpl) return;
+	const key = updateKey(id, tpl);
+	if (tplAsked.has(key) || localStorage.getItem(key)) return;
+	const css = await api.readText(dir, deck.theme || "theme.css").catch(() => null);
+	const diff = css == null ? null : templateDiff(css, tpl);
+	if (!diff?.length || get().dir !== dir) return;
+	tplAsked.add(key);
+	const what = changeKinds(diff).map((k) => tNow(`tplKind_${k}` as Key)).join(" · ");
+	get().notify(tNow("tplUpdated").replace("{name}", tpl.name).replace("{what}", what), "ok", {
+		sticky: true,
+		action: { label: tNow("tplApplyUpdate"), run: () => void get().applyTheme(tpl).then(() => get().notify(tNow("tplUpdateDone"), "ok"), (e) => get().notify(String(e), "err")) },
+		more: [{ label: tNow("tplSkip"), run: () => { try { localStorage.setItem(key, "1"); } catch {} set({ toast: null }); } }],
+	});
+	tplToast = get().toast;
+}
+/** 다른 길(설정 › 템플릿 「이 프레젠테이션에 적용」)로 적용했으면 남은 업데이트 알림을 걷는다 */
+function tplToastDone(get: () => S, set: Setter) {
+	if (tplToast && get().toast === tplToast) set({ toast: null });
+	tplToast = null;
+}
+
 /** 여러 파일을 되돌리기 한 걸음으로 쓴다 (컴포넌트 만들기 · 맞추기 · 반영). group 을 주면 그 걸음에 잇는다.
  *  쓴 쪽은 「고치는 중」으로 알리고, 잠잠해지면 한 판으로 남긴다 (손 편집과 같다) */
 async function writeGroup(get: () => S, writes: { file: string; before: string | null; after: string }[], group = ++groupSeq) {
@@ -1422,6 +1454,14 @@ export const useDeck = create<S>()((set, get) => ({
 		await get().refreshVersions();
 		get().refreshHolds();
 		get().refreshSians();
+		// 템플릿이 그 뒤 바뀌었으면 알린다 (tplUpdate.ts · 2026.12.03)
+		void checkTemplate(get, set);
+		tplWatch ??= useSettings.subscribe((a, b) => {
+			if (a.s.templates === b.s.templates) return;
+			// 템플릿을 고치는 동안 칸마다 묻지 않게 잠깐 모은다
+			clearTimeout(tplTimer);
+			tplTimer = window.setTimeout(() => void checkTemplate(get, set), 1500);
+		});
 		listening ??= Promise.all([
 			listen<{ id: string; paths: string[] }>("deck-fs", (e) => {
 				if (e.payload.id !== get().id) return;
@@ -1673,6 +1713,7 @@ export const useDeck = create<S>()((set, get) => ({
 			if (!deck) return;
 			await api.writeText(dir, file, rethemeCss(await api.readText(dir, file), tpl));
 			await get().saveDeck({ ...deck, template: tpl.id });
+			tplToastDone(get, set);
 		}, [file]);
 	},
 	setTransition: (ids, tr) => deckStep(get, async () => {
