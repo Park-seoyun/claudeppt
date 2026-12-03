@@ -97,7 +97,12 @@ jobs:
             fi
           done
           npm run tauri build
-          app="src-tauri/target/release/bundle/macos/Decko.app"
+          dmg=(src-tauri/target/release/bundle/dmg/*.dmg)
+          codesign --verify --strict "${dmg[0]}"
+          mount_dir=$(mktemp -d)
+          hdiutil attach "${dmg[0]}" -readonly -nobrowse -mountpoint "$mount_dir"
+          trap 'hdiutil detach "$mount_dir"; rmdir "$mount_dir"' EXIT
+          app="$mount_dir/Decko.app"
           codesign --verify --deep --strict "$app"
           xcrun stapler validate "$app"
           spctl --assess --type execute "$app"
