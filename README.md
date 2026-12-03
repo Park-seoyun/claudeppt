@@ -69,7 +69,7 @@ Windows 10 · 11, [Claude Code](https://claude.com/claude-code), [Git](https://g
 
 ### macOS 빌드 (Apple Silicon)
 
-Xcode, Node.js 24 이상, Rust가 설치된 Mac에서 `npm ci` 후 `npm run tauri build`를 실행하면 `src-tauri/target/release/bundle/dmg/`에 설치 이미지가 생겨요. GitHub Actions에서도 `Decko-macOS-arm64` 아티팩트를 받을 수 있어요. 이 빌드는 Apple 공증과 자동 업데이트를 제공하지 않아요.
+Xcode, Node.js 24 이상, Rust가 설치된 Mac에서 `npm ci` 후 `npm run tauri build`를 실행하면 `src-tauri/target/release/bundle/dmg/`에 설치 이미지가 생겨요. GitHub Actions에서도 `Decko-macOS-arm64` 아티팩트를 받을 수 있어요. 릴리스 태그 빌드와 수동 실행에서는 Apple 서명·공증 시크릿이 등록되어 있으면 공증된 앱을 패키징해요. macOS 자동 업데이트는 제공하지 않아요.
 
 ## 더 알아보기
 
