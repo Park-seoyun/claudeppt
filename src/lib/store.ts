@@ -331,6 +331,8 @@ interface S {
 	closeCompare: () => void;
 	/** 비교 중인 판에서 이 쪽만 되돌린다 (지금 없는 쪽이면 되살린다) — 한 판으로 남긴다 */
 	restoreSlide: (slideId: string) => Promise<void>;
+	/** 비교 막대에서 빠진 쪽을 끼운 것을 물린다 — 끼우기 바로 전 판(back)으로 돌아가고 비교는 연 채로 둔다 */
+	undoRestoreSlide: (back: Commit) => Promise<void>;
 	/** 요청칸에 @v<n> 을 넣는다 */
 	mentionVersion: (n: number) => void;
 	fixDiff: (report: Report) => void;
@@ -2367,12 +2369,44 @@ export const useDeck = create<S>()((set, get) => ({
 			const next = await restoreSlideFile(dir, id, deck, vdiff, slideId);
 			if (next !== deck) await get().saveDeck(next);
 			const no = next.slides.findIndex((x) => x.id === slideId) + 1;
+			const head0 = get().versions[0]?.hash;
 			await api.commit(dir, `슬라이드 ${no}: 변경 #${vdiff.base.n} 복원`, me());
 			await get().refreshVersions();
 			if (no > 0) get().setCurrent(no - 1);
 			set({ vdiff: await diffVersion(dir, id, get().deck!, vdiff.base) });
+			// 빠진 쪽을 다시 끼웠으면 전체 복원처럼 알리고 끼우기 바로 전 판으로 돌아갈 단추를 단다.
+			// 2026.12.03 : 누르면 바로 끼워지고 Ctrl+Z 도 비워져(clearUndo) 잘못 누른 것을 되돌릴 길이 변경 기록뿐이었다
+			const vs = get().versions;
+			if (next !== deck && vs[0] && vs[0].hash !== head0 && vs[1]) {
+				const back = vs[1];
+				const title = next.slides[no - 1]?.title || tNow("slideNo").replace("{n}", String(no));
+				get().notify(tNow("restoredSlide").replace("{title}", title), "ok", { action: { label: tNow("restoreBack"), run: () => void get().undoRestoreSlide(back) }, sticky: false });
+			}
 		} catch (e) {
 			get().notify(String(e), "err");
+		}
+	},
+
+	// 빠진 쪽 끼우기를 물린다 — 끼우기 바로 전 판으로 돌아간다(그 사이 고친 것이 있으면 함께 물린다. 전체 복원의 「복원 취소」와 같다).
+	// restore 를 쓰지 않는 것은 그쪽이 비교를 닫기 때문이다 — 비교를 보며 끼운 것이니 물린 뒤에도 같은 기준으로 다시 견준다
+	undoRestoreSlide: async (back) => {
+		const { dir, id } = get();
+		if (get().running) return get().notify(tNow("working"), "err");
+		set({ busy: tNow("restore") });
+		clearUndo(true);
+		try {
+			await api.restore(dir, back.hash, `변경 #${back.n} 복원`, me());
+			set({ deck: await readDeck(dir) });
+			await get().refreshVersions();
+			// 끼웠던 쪽을 보고 있었다 — 그 쪽이 빠지면 고른 쪽 번호가 끝을 넘어 목록에 고른 표시가 사라진다
+			const n = get().deck!.slides.length;
+			if (get().current >= n) get().setCurrent(Math.max(0, n - 1));
+			const v = get().vdiff;
+			if (v && get().dir === dir) set({ vdiff: await diffVersion(dir, id, get().deck!, v.base) });
+		} catch (e) {
+			get().notify(String(e), "err");
+		} finally {
+			set({ busy: null });
 		}
 	},
 

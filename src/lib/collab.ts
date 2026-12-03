@@ -686,6 +686,7 @@ function remoteActions() {
 		saveDeck: hostOnly,
 		restore: hostOnly,
 		restoreSlide: hostOnly,
+		undoRestoreSlide: hostOnly,
 		// 내보내기는 팀원 화면에서 굽고 내려받는다 (store writeOut). 버전은 소유자 PC 에 남긴다
 		release: (name: string, notes: string) => intent<Release>("release", { name, notes }).catch((e) => { fail(e); return null; }),
 		setAssign: () => { hostOnly(); },
