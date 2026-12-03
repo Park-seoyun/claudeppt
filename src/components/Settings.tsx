@@ -11,7 +11,7 @@ import { api, type Detected, type EngineModel, type RemoteInfo, type SkillSpot, 
 import { type Key, useT } from "../lib/i18n";
 import { themeCss, themeVars } from "../lib/deck";
 import fontUrl from "pretendard/dist/web/variable/woff2/PretendardVariable.woff2?url";
-import { type Engine, ENGINE_INSTALL, ENGINE_NAME, ENGINES, type EngineCli, type ImageProvider, LEVELS, type Level, type Template, templateId, useSettings } from "../lib/settings";
+import { type Engine, ENGINE_INSTALL, ENGINE_NAME, ENGINES, type EngineCli, type ImageProvider, LEVELS, type Level, type Template, BASIC, templateId, useSettings } from "../lib/settings";
 import { freshPresets, sampleIdOf, sampleText } from "../lib/presets";
 import { startNew } from "../lib/flows";
 import { addPreset, addTemplateFromPath, saveTemplateFile, TEMPLATE_EXT } from "../lib/templates";
@@ -334,7 +334,15 @@ function Templates({ onClose }: { onClose: () => void }) {
 			{ label: t("delete"), run: () => void remove(x), danger: true, disabled: s.templates.length < 2 },
 		]);
 	};
+	// 직접 만들기 — 기본 값(BASIC)에서 빈 템플릿 하나를 새로 짓고 이름 칸에 초점을 준다 (2026.12.03).
+	//   전에는 지금 고른 템플릿 복제 · 파일 · 열린 프레젠테이션뿐이라, 처음부터 만들려면 아무거나 복제해 하나하나 되돌려야 했다
+	const blank = () => {
+		const { layoutList: _l, layouts: _ls, master: _m, starter: _st, from: _f, ...base } = BASIC;
+		add({ ...base, scale: structuredClone(BASIC.scale), palette: [...BASIC.palette] }, t("tplBlankName"));
+		requestAnimationFrame(() => { nameRef.current?.focus(); nameRef.current?.select(); });
+	};
 	const newMenu = (e: React.MouseEvent | MouseEvent) => openMenu(e, [
+		{ label: t("tplBlank"), run: blank },
 		{ label: `${t("duplicateTemplate")} · ${sh.name}`, run: () => add(sh, `${sh.name} 2`) },
 		{ label: `${t("tplFromFile")}…`, kbd: "PPTX · POTX", run: () => void addFile() },
 		...(deck ? [{ label: t("templateFromDeck"), run: () => void fromDeck() }] : []),
@@ -400,7 +408,11 @@ function Templates({ onClose }: { onClose: () => void }) {
 					<div className="tpl-id">
 						<input ref={nameRef} className="tpl-name" value={sh.name} placeholder={t("untitled")} onChange={(e) => put({ name: e.target.value })} aria-label={t("name")} spellCheck={false} />
 						<div className="tpl-state">
-							{peek ? <span className="peek">{t("tplRecPeek")}</span>
+							{/* 샘플 안내 글은 뺐다(사용자 · 2026.12.03) — 샘플인 것은 목록의 「샘플」 묶음이 말해 준다 */}
+							{/* 샘플도 「새 프레젠테이션에 쓰기」 — 기본 템플릿은 내 템플릿 중 하나여야 하므로, 들인 것이 있으면 그것을 · 없으면 들여서 쓴다 (2026.12.03) */}
+							{peek ? (owned && owned.id === s.template
+								? <span className="on">{t("tplNewUses")}</span>
+								: <button onClick={() => useForNew(owned?.id ?? addPreset(peek).id)} title={owned ? t("tplRecUseOwned").replace("{name}", owned.name) : t("tplRecUseAdd")}>{t("useForNew")}</button>)
 								: isDef ? <span className="on">{t("tplNewUses")}</span> : <button onClick={() => useForNew(sh.id)}>{t("useForNew")}</button>}
 							{!peek && sh.from && <span title={sh.from}>{t("tplFrom")} · {sh.from.split(/[\\/]/).pop()}</span>}
 						</div>
@@ -409,7 +421,11 @@ function Templates({ onClose }: { onClose: () => void }) {
 							{peek ? (owned
 								? <button className="tpl-apply" onClick={() => void newDeck(owned.id)} title={t("tplRecOwned").replace("{name}", owned.name)}>{t("tplNewDeck")}</button>
 								: <button className="tpl-apply" onClick={() => setEdit(addPreset(peek).id)}>{t("tplRecAdd")}</button>)
-								: deck && <button className="tpl-apply" onClick={applyToDeck} title={deck.title}>{onDeck ? t("tplReapply") : t("applyToDeck")}</button>}
+								// 내 템플릿도 고르면 바로 그 템플릿으로 새로 만든다 — 샘플에서 들인 것만 되던 것을 모든 내 템플릿으로 (2026.12.03). 열린 프레젠테이션이 있으면 「적용」이 곁에
+								: <>
+									<button className="tpl-apply" onClick={() => void newDeck(sh.id)} title={t("tplNewDeckHint")}>{t("tplNewDeck")}</button>
+									{deck && <button className="tpl-reset" onClick={applyToDeck} title={deck.title}>{onDeck ? t("tplReapply") : t("applyToDeck")}</button>}
+								</>}
 							{peek && s.sampleEdits?.[peek.id] && <button className="tpl-reset" onClick={() => set((x) => { const { [peek.id]: _, ...rest } = x.sampleEdits || {}; return { ...x, sampleEdits: rest }; })} title={t("tplRecResetHint")}>{t("tplRecReset")}</button>}
 						</div>
 					</div>
