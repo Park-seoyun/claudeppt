@@ -71,7 +71,32 @@ jobs:
         env:
           RELEASE_TAG: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
         run: node .github/scripts/set-version.mjs
-      - run: npm run tauri build
+      - name: macOS 설치 이미지 빌드
+        env:
+          APPLE_CERTIFICATE: ${{ (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch') && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch') && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_SIGNING_IDENTITY: ${{ (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch') && secrets.APPLE_SIGNING_IDENTITY || '' }}
+          APPLE_ID: ${{ (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch') && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch') && secrets.APPLE_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch') && secrets.APPLE_TEAM_ID || '' }}
+        shell: bash
+        run: |
+          if [[ -z "$APPLE_CERTIFICATE" ]]; then
+            unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
+            npm run tauri build
+            exit
+          fi
+          for name in APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing Actions secret: $name"
+              exit 1
+            fi
+          done
+          npm run tauri build
+          app="src-tauri/target/release/bundle/macos/Decko.app"
+          codesign --verify --deep --strict "$app"
+          xcrun stapler validate "$app"
+          spctl --assess --type execute "$app"
       - uses: actions/upload-artifact@v4
         with:
           name: Decko-macOS-arm64
