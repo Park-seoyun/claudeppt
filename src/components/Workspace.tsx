@@ -35,7 +35,7 @@ import { useT } from "../lib/i18n";
 import { aimAbove, aimAt, badgeAt, MARK, MARK_GLYPH, pinCountKey, pointed, type Shape, shapePath, tiny, type Tool, tagWord } from "../lib/markup";
 import { me, type Pin, setStageMorph, useDeck, usePinHot, usePinOpen } from "../lib/store";
 import { type MenuItem, openMenu } from "./ContextMenu";
-import { VersionBar, VersionLens } from "./VersionLens";
+import { foldRemoved, VersionBar, VersionLens } from "./VersionLens";
 import { FormatBar, layoutItems, loadFonts, Ribbon, type SelInfo, useThemeVars } from "./Ribbon";
 import { fmtHotkey, textMenuItems } from "../lib/textMenu";
 import { MARK_TOOLS } from "./RibbonTabs";
@@ -414,7 +414,8 @@ function escKey() {
 	// 잉크 도구(펜 · 형광펜 · 지우개 · 올가미)를 쓰는 중이면 그것부터 내려놓는다 (PowerPoint 와 같다)
 	if (useInk.getState().tool) return useInk.getState().setTool(null);
 	const st = useDeck.getState();
-	if (st.vdiff) st.closeCompare();
+	// 빠진 쪽 목록을 펴 두었으면 그것부터 접는다 — 한 번에 비교까지 닫히면 목록을 보던 자리를 잃는다
+	if (st.vdiff) { if (!foldRemoved()) st.closeCompare(); }
 	else if (st.preview) st.setPreview(null);
 	else st.setTool("select");
 }
