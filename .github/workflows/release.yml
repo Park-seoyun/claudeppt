@@ -56,6 +56,28 @@ jobs:
       - run: cargo test --lib -- --test-threads 16
         working-directory: src-tauri
 
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+        with: { ref: "${{ inputs.sha }}" }
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with: { workspaces: src-tauri -> target, save-if: "${{ github.ref == 'refs/heads/main' }}" }
+      - run: npm ci
+      - if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+        env:
+          RELEASE_TAG: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
+        run: node .github/scripts/set-version.mjs
+      - run: npm run tauri build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Decko-macOS-arm64
+          path: src-tauri/target/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+
   # 2026.12.02 : check 를 기다리지 않고 함께 돈다(4분 단축). automerge 가 부를 때는 PR 에서 같은 검사를 이미 통과했다.
   #              병합 사이 main 이 앞서 나가 병합 결과가 깨졌으면 릴리즈는 나가고 check 만 빨갛게 남는다
   windows:

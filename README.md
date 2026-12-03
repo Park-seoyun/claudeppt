@@ -67,6 +67,10 @@ Windows 10 · 11, [Claude Code](https://claude.com/claude-code), [Git](https://g
 > [!NOTE]
 > ClaudePPT의 새 이름이에요. 업데이트하면 덱과 설정이 그대로 옮겨져요.
 
+### macOS 빌드 (Apple Silicon)
+
+Xcode, Node.js 24 이상, Rust가 설치된 Mac에서 `npm ci` 후 `npm run tauri build`를 실행하면 `src-tauri/target/release/bundle/dmg/`에 설치 이미지가 생겨요. GitHub Actions에서도 `Decko-macOS-arm64` 아티팩트를 받을 수 있어요. 이 빌드는 Apple 공증과 자동 업데이트를 제공하지 않아요.
+
 ## 더 알아보기
 
 [사용 설명서](docs/guide.md) · [버전과 브랜치](docs/history.md) · [PPTX 내보내기](docs/pptx.md) · [움직이는 슬라이드](docs/web.md) · [공유](docs/sharing.md) · [터미널에서 쓰기](docs/claude-code.md) · [추가 기능](docs/extensions.md)
