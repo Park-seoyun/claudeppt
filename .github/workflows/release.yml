@@ -83,14 +83,15 @@ jobs:
           APPLE_ID: ${{ (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch') && secrets.APPLE_ID || '' }}
           APPLE_PASSWORD: ${{ (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch') && secrets.APPLE_PASSWORD || '' }}
           APPLE_TEAM_ID: ${{ (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch') && secrets.APPLE_TEAM_ID || '' }}
+          REQUIRE_APPLE_SIGNING: ${{ github.ref_type == 'tag' || github.event_name == 'workflow_dispatch' }}
         shell: bash
         run: |
-          if [[ -z "$APPLE_CERTIFICATE" ]]; then
+          if [[ "$REQUIRE_APPLE_SIGNING" != true ]]; then
             unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
             npm run tauri build
             exit
           fi
-          for name in APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
             if [[ -z "${!name}" ]]; then
               echo "::error::Missing Actions secret: $name"
               exit 1
@@ -119,6 +120,8 @@ jobs:
     runs-on: windows-latest
     permissions:
       contents: write
+    outputs:
+      release_id: ${{ steps.publish.outputs.releaseId }}
     env:
       HAS_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
       # 낼 판의 태그. automerge 는 입력으로 넘기고, 태그 push 는 그 태그. 둘 다 없으면 빈 값(tauri.conf.json 판으로 낸다)
@@ -147,6 +150,7 @@ jobs:
         if: env.HAS_KEY != 'true'
         run: echo "::notice::TAURI_SIGNING_PRIVATE_KEY 비밀값이 없어 빌드 · 업로드를 건너뛴다"
       - uses: tauri-apps/tauri-action@v0
+        id: publish
         if: env.HAS_KEY == 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -169,3 +173,25 @@ jobs:
         run: |
           top=$(gh release list -R "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 100 --json tagName --jq '.[].tagName' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
           if [ -n "$top" ]; then gh release edit "$top" -R "$GITHUB_REPOSITORY" --latest; fi
+
+  publish_macos:
+    needs: [macos, windows]
+    if: needs.windows.outputs.release_id != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Decko-macOS-arm64
+          path: macos-release
+      - name: Windows와 같은 릴리스에 DMG 추가
+        working-directory: macos-release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_ID: ${{ needs.windows.outputs.release_id }}
+        run: |
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" --jq .tag_name)
+          dmg=(Decko_*_aarch64.dmg)
+          sha256sum "${dmg[0]}" > "${dmg[0]}.sha256"
+          gh release upload "$tag" "${dmg[0]}" "${dmg[0]}.sha256" --repo "$GITHUB_REPOSITORY"
