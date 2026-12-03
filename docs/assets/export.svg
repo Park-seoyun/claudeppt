@@ -32,8 +32,6 @@
       <circle cx="426" cy="276" r="10"/><path d="M426 286 V305"/>
       <path d="M346 305 H442"/>
     </g>
-    <text x="72" y="436" fill="#ECEAE5" font-size="19" font-weight="700">에이전트와 함께 만든 슬라이드</text>
-    <text x="72" y="464" fill="#9A978F" font-size="15">웹 페이지라서 차트 · 움직임 · 3D 까지 담는다</text>
 
     <!-- 화살표 -->
     <g stroke="#5C5A55" stroke-width="2" fill="none" marker-end="url(#arr)">
@@ -55,7 +53,7 @@
       <rect x="690" y="142" width="44" height="14" rx="2" fill="#F1F1EF"/>
       <rect x="738" y="142" width="44" height="14" rx="2" fill="#F1F1EF"/>
       <text x="836" y="118" fill="#ECEAE5" font-size="21" font-weight="700">PowerPoint<tspan dx="10" fill="#F9543B" font-size="14">.pptx</tspan></text>
-      <text x="836" y="150" fill="#9A978F" font-size="15">글상자 · 도형 · 표 · 차트를 그대로 편집한다</text>
+      <text x="836" y="150" fill="#9A978F" font-size="15">편집할 수 있는 글상자 · 도형 · 표</text>
     </g>
 
     <!-- PDF -->
@@ -68,7 +66,7 @@
       <rect x="688" y="290" width="80" height="4" rx="1" fill="#C9C7C1"/>
       <rect x="688" y="299" width="68" height="4" rx="1" fill="#C9C7C1"/>
       <text x="836" y="270" fill="#ECEAE5" font-size="21" font-weight="700">PDF<tspan dx="10" fill="#F9543B" font-size="14">.pdf</tspan></text>
-      <text x="836" y="302" fill="#9A978F" font-size="15">인쇄하고 나눠 주는 그대로의 모양</text>
+      <text x="836" y="302" fill="#9A978F" font-size="15">인쇄 · 배포용</text>
     </g>
 
     <!-- HTML -->
@@ -99,7 +97,7 @@
       </g>
       <rect x="688" y="466" width="104" height="1" fill="#C9C7C1"/>
       <text x="836" y="422" fill="#ECEAE5" font-size="21" font-weight="700">HTML<tspan dx="10" fill="#F9543B" font-size="14">.html</tspan></text>
-      <text x="836" y="454" fill="#9A978F" font-size="15">움직임까지 그대로, 휴대폰에서도 읽는 한 파일</text>
+      <text x="836" y="454" fill="#9A978F" font-size="15">애니메이션 포함 · 휴대폰에서 세로로 읽기</text>
     </g>
   </g>
 </svg>
