@@ -22,6 +22,10 @@ on:
       sha:
         description: 빌드할 커밋. 비우면 고른 ref 의 머리
         required: false
+      macos_only:
+        description: Windows 릴리즈를 게시하지 않고 macOS 서명·공증만 확인
+        type: boolean
+        default: false
 
 # 2026.11.25 : 기본은 읽기만. PR(남의 코드)이 도는 check 에 쓰기 권한을 주지 않고, 릴리즈를 올리는 windows 만 쓴다
 permissions:
@@ -106,7 +110,7 @@ jobs:
   # 2026.12.02 : check 를 기다리지 않고 함께 돈다(4분 단축). automerge 가 부를 때는 PR 에서 같은 검사를 이미 통과했다.
   #              병합 사이 main 이 앞서 나가 병합 결과가 깨졌으면 릴리즈는 나가고 check 만 빨갛게 남는다
   windows:
-    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+    if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && !inputs.macos_only)
     runs-on: windows-latest
     permissions:
       contents: write
