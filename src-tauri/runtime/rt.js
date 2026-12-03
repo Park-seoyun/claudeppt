@@ -7265,10 +7265,17 @@
 	//   단을 나눈 글(up · 제 단)은 다음 단 머리에서 줄이 위로 돌아간다 — 그것도 줄 바꿈이다
 	function runsOf(el, noMark, up) {
 		const runs = [];
-		const line = { top: null };
+		// 지금 줄이 차지한 자리 — 줄이 나아가는 쪽 좌표의 시작(top) · 끝(bottom). 가로 글은 위 · 아래, 세로 글은 옆
+		const line = { top: null, bottom: null };
 		const range = document.createRange();
 		const es = css(el), v = vertOf(es), wrapUp = !!up || !!textCols(es);
-		const topAt = (n, i) => { range.setStart(n, i); range.setEnd(n, i + 1); const r = range.getClientRects()[0]; return r ? Math.round(v ? (v === "vert270" || v === "wordArtVert" ? r.left : -r.left) : r.top) : null; };
+		const spanAt = (n, i) => {
+			range.setStart(n, i); range.setEnd(n, i + 1);
+			const r = range.getClientRects()[0];
+			if (!r) return null;
+			if (!v) return [r.top, r.bottom];
+			return v === "vert270" || v === "wordArtVert" ? [r.left, r.right] : [-r.right, -r.left];
+		};
 		const walk = (node) => {
 			for (const n of node.childNodes) {
 				if (n.nodeType === 3) {
@@ -7294,19 +7301,26 @@
 					// 첨자 글자는 위 · 아래로 비켜 앉아 줄이 바뀐 것처럼 보인다 — 줄 바뀜 판정에서 뺀다 (2026.12.01 : H₂O 의 ₂ 앞에 줄바꿈이 끼었다)
 					for (let i = 0; i < raw.length && !style.script; i++) {
 						if (/\s/.test(raw[i])) continue;
-						const top = topAt(n, i);
-						if (top == null) continue;
-						if (line.top != null && (top > line.top + 2 || (wrapUp && top < line.top - 2))) {
+						const at = spanAt(n, i);
+						if (!at) continue;
+						const [top, bottom] = at, half = (bottom - top) / 2;
+						// 2026.12.03 : 윗변이 내려간 것만으로 줄 바꿈을 보지 않는다. 「4<span>건</span>」처럼 큰 숫자 옆 작은 단위는 바닥선이 같아
+						//   윗변만 수십 px 아래다 — 그것을 줄 바꿈으로 보아 PPT 에서 단위가 한 줄 아래로 떨어졌다.
+						//   지금 줄의 아랫변 가까이(글자 높이의 절반 안)까지 내려와야 다음 줄이다. 줄 높이가 글자보다 좁아 줄끼리 겹쳐도 가른다
+						const down = line.top != null && top > line.top + 2 && top > line.bottom - half;
+						const back = wrapUp && line.top != null && top < line.top - 2 && bottom < line.top + half;
+						if (down || back) {
 							if (i > start) runs.push({ ...style, text: raw.slice(start, i).replace(/\s+/g, " "), soft });
 							else if (!runs.length || runs[runs.length - 1].br) { /* 앞에 조각이 없으면 줄 바꿈만 */ }
 							start = i;
 							soft = true;
-						}
-						line.top = top;
+							line.top = top; line.bottom = bottom;
+						} else if (line.top == null) { line.top = top; line.bottom = bottom; }
+						else { line.top = Math.min(line.top, top); line.bottom = Math.max(line.bottom, bottom); }
 					}
 					runs.push({ ...style, text: raw.slice(start).replace(/\s+/g, " "), soft });
 				} else if (n.nodeType === 1) {
-					if (n.tagName === "BR") { runs.push({ text: "\n", br: true }); line.top = null; }
+					if (n.tagName === "BR") { runs.push({ text: "\n", br: true }); line.top = line.bottom = null; }
 					else if (noMark && isMark(n)) { /* 글머리 표지는 문단의 글머리로 넘긴다 */ }
 					else if (visible(n)) walk(n);
 				}
