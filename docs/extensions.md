@@ -26,7 +26,7 @@
 | - | - |
 | 주고받기 | 폴더를 zip으로 묶은 `.deckox` 파일을 써요 |
 | 설치하기 | `.deckox`를 창에 끌어 놓거나 「추가 기능 › 가져오기」로 열어요. 요청 권한을 보여 주고 승인을 받은 뒤 깔아요 |
-| 깔린 위치 보기 | `%APPDATA%\io.github.deckoparty.decko\extensions\<id>\` |
+| 깔린 위치 보기 | `%APPDATA%\party.decko\extensions\<id>\` |
 
 ### manifest.json
 

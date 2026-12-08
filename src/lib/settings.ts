@@ -1,4 +1,4 @@
-// 앱 설정 — %APPDATA%/io.github.deckoparty.decko/settings.json 한 파일. 모양은 여기서 정하고 Rust 는 읽고 쓰기만 한다.
+// 앱 설정 — %APPDATA%/party.decko/settings.json 한 파일. 모양은 여기서 정하고 Rust 는 읽고 쓰기만 한다.
 import { emit, listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
 import { api } from "./api";

@@ -1,7 +1,7 @@
 // 옛 이름에서 옮기기 (2026.12.03). ClaudePPT(줄여 cppt)를 Decko 로 바꾸며 옛 이름으로 남은 데이터를 새 이름으로 옮긴다.
 //
-//   앱    앱 데이터(%APPDATA%) · 화면 저장소(%LOCALAPPDATA%, WebView2 의 localStorage 가 여기 있다) · 추가 기능 · 에이전트 스킬
-//         실행 파일이 뜰 때마다 (main.rs app). 옛 폴더가 없으면 파일 몇 개만 보고 끝난다
+//   앱    앱 데이터 · 화면 저장소 · 추가 기능은 사용자가 `migrate-data` 로 이전 식별자를 고른다.
+//         에이전트 스킬은 실행 파일이 뜰 때마다 옛 이름을 확인한다 (main.rs app).
 //   덱    .claudeppt/ · git 의 refs/cppt/ · cppt/ 갈래 · 상태 파일 · .gitignore · .gitattributes · 쪽 글에 남은 옛 이름
 //         덱을 열 때(deck_upgrade) · CLI 가 덱을 고를 때 · 앱이 뜬 뒤 아는 덱 모두(sweep). 옮긴 것이 있으면 한 판으로 남긴다
 //   읽기  지난 판의 작성자 이름 · 옛 추가 기능 꾸러미(.cppx) · 저장 폴더 기본값
@@ -13,16 +13,14 @@
 //   서명 머리(trust.rs DOMAIN · sync.rs PROP_DOMAIN 들)   지난 서명 기록이 그 글을 섞어 서명했다. 바꾸면 모든 덱의 서명 이력이 깨진다
 //   저장 폴더(문서\ClaudePPT)                             사용자 문서다. 그 자리를 그대로 이어 쓴다 (library). 옮기면 가지 · 작업 사본의 git 연결이 끊긴다
 
-use crate::{hidden, vcs};
-use serde_json::Value;
-use std::io::Write;
+use crate::vcs;
+use serde_json::{Value, json};
+use std::io::{ErrorKind, Write};
+use std::net::TcpStream;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::Mutex;
 use std::time::Duration;
-
-const OLD_IDENT: &str = "io.github.deckoparty.claudeppt";
-const OLD_EXE: &str = "claudeppt.exe";
 const OLD_STATE: &str = ".claudeppt";
 const OLD_LIBRARY: &str = "ClaudePPT";
 const OLD_AUTHOR: &str = "ClaudePPT";
@@ -55,37 +53,86 @@ const TEXT_MAX: u64 = 8 * 1024 * 1024;
 
 // ── 앱 ──
 
-/// 실행 파일이 뜰 때: 앱 데이터 · 화면 저장소 · 추가 기능 · 스킬을 옮긴다.
-/// 옛 앱이 떠 있으면 그 앱이 폴더를 쓰는 중이라 다음에 뜰 때로 미룬다 (설치 프로그램이 옛 앱을 끄고 지운 뒤 처음 뜬다: windows/hooks.nsh)
+/// 실행 파일이 뜰 때 옛 에이전트 스킬을 옮긴다. 앱 데이터는 따로 명시해서 옮긴다.
 pub fn app() {
-	if off() {
-		return;
+	if !off() {
+		skills();
 	}
-	let (Some(roaming), Some(local)) = (dirs::data_dir(), dirs::data_local_dir()) else { return };
-	let (old_roaming, old_local) = (roaming.join(OLD_IDENT), local.join(OLD_IDENT));
-	if (old_roaming.exists() || old_local.exists()) && !old_running(&old_roaming) {
-		let data = crate::control::data_dir();
-		if move_dir(&old_roaming, &data) {
-			links(&data);
-			worktrees(&data);
-			for e in std::fs::read_dir(data.join("extensions")).into_iter().flatten().flatten() {
-				extension(&e.path());
-			}
-		}
-		move_dir(&old_local, &local.join(crate::control::IDENT));
-	}
-	skills();
 }
 
-/// 옛 앱(claudeppt.exe)이 떠 있나. 떠 있는 동안 control.json 에 pid 를 적어 둔다 (control.rs)
-fn old_running(old_roaming: &Path) -> bool {
-	let Some(pid) = std::fs::read_to_string(old_roaming.join("control.json")).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v["pid"].as_u64()) else {
-		return false;
+pub(crate) fn migrate_app_data(previous: &str) -> Result<Value, String> {
+	let (Some(data), Some(local)) = (dirs::data_dir(), dirs::data_local_dir()) else {
+		return Err("앱 데이터 폴더를 찾을 수 없다".into());
 	};
-	let mut c = Command::new("tasklist");
-	hidden(&mut c);
-	c.args(["/FI", &format!("PID eq {pid}"), "/FO", "CSV", "/NH"]);
-	c.output().is_ok_and(|o| String::from_utf8_lossy(&o.stdout).to_ascii_lowercase().contains(OLD_EXE))
+	migrate_data_dirs(previous, &data, &local)
+}
+
+fn migrate_data_dirs(previous: &str, data: &Path, local: &Path) -> Result<Value, String> {
+	let current = crate::control::IDENT;
+	if previous.eq_ignore_ascii_case(current) || !previous.contains('.') || !previous.split('.').all(|part| {
+		!part.is_empty() && part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+	}) {
+		return Err("현재와 다른 이전 앱 식별자가 필요하다. 경로 대신 폴더 이름을 입력한다".into());
+	}
+	let roots = if data == local { vec![data] } else { vec![data, local] };
+	let mut planned = Vec::new();
+	for root in roots {
+		let (from, to) = (root.join(previous), root.join(current));
+		match std::fs::symlink_metadata(&from) {
+			Ok(meta) if meta.is_dir() && !meta.file_type().is_symlink() => (),
+			Ok(_) => return Err(format!("이전 앱 데이터가 일반 폴더가 아니다: {}", from.display())),
+			Err(e) if e.kind() == ErrorKind::NotFound => continue,
+			Err(e) => return Err(format!("{}: {e}", from.display())),
+		}
+		match std::fs::symlink_metadata(&to) {
+			Err(e) if e.kind() == ErrorKind::NotFound => (),
+			Err(e) => return Err(format!("{}: {e}", to.display())),
+			Ok(_) => return Err(format!("새 앱 데이터 폴더가 이미 있다. 먼저 백업해 다른 곳에 둔다: {}", to.display())),
+		}
+		if control_running(&from) {
+			return Err(format!("이전 앱과 연결할 수 있다. 앱을 종료한 뒤 다시 시도한다: {}", from.display()));
+		}
+		planned.push((from, to));
+	}
+	if planned.is_empty() {
+		return Err("이전 식별자에 해당하는 앱 데이터 폴더가 없다".into());
+	}
+
+	for (i, (from, to)) in planned.iter().enumerate() {
+		if let Err(e) = std::fs::rename(from, to) {
+			let mut note = format!("{} → {}: {e}", from.display(), to.display());
+			for (old, new) in planned[..i].iter().rev() {
+				if let Err(e) = std::fs::rename(new, old) {
+					note.push_str(&format!("; 원위치에 돌려놓지 못함 {} → {}: {e}", new.display(), old.display()));
+				}
+			}
+			return Err(note);
+		}
+	}
+	let mut warnings = Vec::new();
+	let data = data.join(current);
+	if planned.iter().any(|(_, to)| *to == data) {
+		if let Err(e) = std::fs::remove_file(data.join("control.json")) {
+			if e.kind() != ErrorKind::NotFound {
+				warnings.push(format!("이전 제어 파일을 지우지 못함: {e}"));
+			}
+		}
+		links(&data);
+		warnings.extend(worktrees(&data));
+		for e in std::fs::read_dir(data.join("extensions")).into_iter().flatten().flatten() {
+			extension(&e.path());
+		}
+	}
+	Ok(json!({ "moved": planned.into_iter().map(|(from, to)| json!({"from": from, "to": to})).collect::<Vec<_>>(), "warnings": warnings }))
+}
+
+/// 열린 앱과 제어 통로가 아직 이어지면 옮기지 않는다. 명령을 보내거나 토큰을 읽어 쓸 필요는 없다.
+fn control_running(data: &Path) -> bool {
+	let port = std::fs::read_to_string(data.join("control.json")).ok()
+		.and_then(|t| serde_json::from_str::<Value>(&t).ok())
+		.and_then(|v| v["port"].as_u64())
+		.and_then(|n| u16::try_from(n).ok());
+	port.is_some_and(|p| p != 0 && TcpStream::connect_timeout(&([127, 0, 0, 1], p).into(), Duration::from_millis(250)).is_ok())
 }
 
 /// 옛 폴더를 새 자리로. 새 자리가 없으면 통째로, 있으면 새 자리에 없는 것만 하나씩 (앞서 반쯤 옮겼거나 새 앱이 먼저 만든 때).
@@ -128,16 +175,21 @@ fn merge(old: &Path, new: &Path) -> bool {
 
 /// 옮긴 가지 · 작업 사본(git worktree)의 연결을 고친다. 덱 저장소는 사본이 있던 옛 경로를 적어 두고 있어,
 /// 그대로 두면 다음 git worktree prune(branch.rs · vcs.rs)이 사본을 없는 것으로 보고 그 기록을 지운다. 사본 안에서 repair 를 부르면 새 경로로 고쳐 적힌다
-fn worktrees(data: &Path) {
+fn worktrees(data: &Path) -> Vec<String> {
+	let mut warnings = Vec::new();
 	for base in ["sian", "work"] {
 		for a in std::fs::read_dir(data.join(base)).into_iter().flatten().flatten() {
 			for b in std::fs::read_dir(a.path()).into_iter().flatten().flatten() {
-				if b.path().join(".git").is_file() {
-					let _ = vcs::run(&b.path(), &["worktree", "repair"]);
+				let path = b.path();
+				if path.join(".git").is_file() {
+					if let Err(e) = vcs::run(&path, &["worktree", "repair"]) {
+						warnings.push(format!("작업 사본 복구 필요: {}: {e}", path.display()));
+					}
 				}
 			}
 		}
 	}
+	warnings
 }
 
 /// 앱 데이터의 JSON(설정의 공유 덱 목록 · 초대 장부)에 남은 옛 초대 링크
@@ -432,6 +484,50 @@ mod tests {
 	}
 
 	#[test]
+	fn app_data_moves_settings_and_webview() {
+		let root = tmp("app-data");
+		let (data, local) = (root.join("data"), root.join("local"));
+		let previous = "example.old.decko";
+		let current = crate::control::IDENT;
+		std::fs::create_dir_all(data.join(previous)).unwrap();
+		std::fs::create_dir_all(local.join(previous).join("WebView2")).unwrap();
+		std::fs::write(data.join(previous).join("settings.json"), "{\"theme\":\"dark\"}").unwrap();
+		std::fs::write(data.join(previous).join("control.json"), "{}").unwrap();
+		let result = migrate_data_dirs(previous, &data, &local).unwrap();
+		assert_eq!(result["moved"].as_array().unwrap().len(), 2);
+		assert_eq!(result["warnings"], json!([]));
+		assert_eq!(std::fs::read_to_string(data.join(current).join("settings.json")).unwrap(), "{\"theme\":\"dark\"}");
+		assert!(!data.join(current).join("control.json").exists());
+		assert!(local.join(current).join("WebView2").is_dir());
+		assert!(!data.join(previous).exists() && !local.join(previous).exists());
+		let _ = std::fs::remove_dir_all(root);
+	}
+
+	#[test]
+	fn app_data_wont_overwrite_or_move_a_running_app() {
+		let root = tmp("app-guard");
+		let (data, local) = (root.join("data"), root.join("local"));
+		let previous = "example.old.decko";
+		let current = crate::control::IDENT;
+		for dir in [data.join(previous), local.join(previous), local.join(current)] {
+			std::fs::create_dir_all(dir).unwrap();
+		}
+		assert!(migrate_data_dirs(previous, &data, &local).unwrap_err().contains("이미 있다"));
+		assert!(data.join(previous).exists() && !data.join(current).exists());
+		assert!(migrate_data_dirs("../old.decko", &data, &local).is_err());
+		assert!(migrate_data_dirs(current, &data, &local).is_err());
+		let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+		let port = listener.local_addr().unwrap().port();
+		std::fs::write(data.join(previous).join("control.json"), json!({"port":port}).to_string()).unwrap();
+		assert!(migrate_data_dirs(previous, &data, &data).unwrap_err().contains("앱을 종료"));
+		drop(listener);
+		std::fs::remove_file(data.join(previous).join("control.json")).unwrap();
+		let result = migrate_data_dirs(previous, &data, &data).unwrap();
+		assert_eq!(result["moved"].as_array().unwrap().len(), 1, "로컬과 앱 데이터가 같은 플랫폼은 한 번만 옮긴다");
+		let _ = std::fs::remove_dir_all(root);
+	}
+
+	#[test]
 	fn deck_moves_everything() {
 		let d = tmp("deck");
 		let git = |args: &[&str]| vcs::run(&d, args).unwrap();
@@ -504,7 +600,7 @@ mod tests {
 
 		assert!(move_dir(&old, &new), "새 앱이 먼저 만든 빈 work 안으로도 합친다");
 		assert!(!old.exists() && new.join("work/h1/s1/a.txt").exists());
-		worktrees(&new);
+		assert!(worktrees(&new).is_empty());
 		vcs::run(&deck, &["worktree", "prune"]).unwrap();
 		let list = vcs::run(&deck, &["worktree", "list", "--porcelain"]).unwrap().replace('\\', "/").to_lowercase();
 		// 임시 폴더는 짧은 이름(RUNNER~1)으로 잡히기도 해 git 이 적는 긴 이름과 앞부분이 다르다. 고유한 폴더 이름부터 견준다

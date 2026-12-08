@@ -3,9 +3,11 @@
 
 fn main() {
     // 명령 인자가 있으면 창 없이 CLI 로 돈다 (cli.rs) — 앱 밖 Claude Code 가 이 길로 앱을 부린다
-    // 옛 이름(ClaudePPT)의 앱 데이터 · 화면 저장소 · 스킬을 옮긴다. CLI 가 먼저 불려도 새 자리를 보게 맨 먼저 부른다 (legacy.rs)
-    decko_lib::legacy::app();
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // 데이터 이전 명령은 사용자가 고른 앱 데이터만 건드린다.
+    if args.first().map(String::as_str) != Some("migrate-data") {
+        decko_lib::legacy::app();
+    }
     if decko_lib::cli::wants(&args) {
         attach_console();
         std::process::exit(decko_lib::cli::main(args));

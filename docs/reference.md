@@ -81,6 +81,15 @@
 이미 있는 슬라이드는 숫자를 직접 쓴 곳이 있어 저절로 따라오지 않으므로, 적용할 때 Claude 에게 모든 슬라이드를 새 여백에 맞추게 할 수 있다(기본 켬).
 「여백 안내선 보기」를 켜면 무대에 여백 안쪽이 점선으로 보인다. 「템플릿 여백 따르기」는 페이지 설정을 지운다. 슬라이드 크기는 아직 바꾸지 않는다.
 
+## 앱 데이터 이전
+
+새 식별자는 `party.decko` 다. 별도로 저장한 덱 폴더는 옮기지 않는다. 처음 설치한 경우에는 이 절차가 필요 없다.
+
+1. 예전 실행 파일의 `paths` 출력에서 `data` 경로의 마지막 폴더 이름을 확인한다. 예전 실행 파일이 없다면 Windows는 `%APPDATA%`, macOS는 `~/Library/Application Support` 아래에서 기존 Decko 데이터 폴더를 확인한다.
+2. 이전 앱과 새 앱을 모두 종료한다. 기존 앱 데이터 폴더를 백업한다. Windows에서 같은 이름의 폴더가 `%LOCALAPPDATA%`에도 있으면 함께 백업한다.
+3. 새 실행 파일에 `migrate-data <이전 폴더 이름>`을 넘긴다. 목적지에 `party.decko` 폴더가 이미 있으면 명령이 중단된다. 삭제하지 말고 별도로 백업해 다른 곳에 둔 다음 다시 실행한다.
+4. 출력의 `warnings`가 비어 있으면 새 앱을 열어 설정과 추가 기능을 확인한다. 작업 사본 경고가 있으면 해당 경로에서 `git worktree repair`를 먼저 실행한다. macOS의 웹뷰에만 저장된 화면 설정은 다시 고를 수 있다.
+
 ## 추가 기능
 
 Decko 에 없는 기능을 사용자가 직접 붙인다. 리본 「추가 기능」 탭에 추가 기능마다 묶음 하나, 명령마다 단추 하나가 선다. 만드는 법과 API 는 [docs/extensions.md](extensions.md) 에 있다.
@@ -97,7 +106,7 @@ Decko 에 없는 기능을 사용자가 직접 붙인다. 리본 「추가 기�
 - 권한은 `deck.read`(읽기) · `deck.write`(편집) · `claude`(앱 안 Claude 에게 요청) · `network`(적은 https 출처에만 연결) 넷이다. 권한 없이도 알림 · 입력 창 · 사용자가 고른 파일 열기와 저장 · 제 저장 값은 쓴다.
 - 판이 올라 권한이 늘면 실행 전에 다시 묻는다. 허용하지 않은 권한의 함수는 거절된다.
 - 연결은 CSP 로 막는다: 허용한 출처 말고는 `fetch` · 그림 · 스크립트 어느 길로도 나가지 못한다. 이 PC 주소(`localhost` · `*.localhost`)는 출처로 받지 않는다.
-- 깔린 자리는 `%APPDATA%\io.github.deckoparty.decko\extensions\<id>\`, 켜고 끈 것 · 허용한 권한은 같은 폴더의 `state.json` 이다.
+- 깔린 자리는 `%APPDATA%\party.decko\extensions\<id>\`, 켜고 끈 것 · 허용한 권한은 같은 폴더의 `state.json` 이다.
 - 공유 덱의 브라우저 팀원 화면에는 「추가 기능」 탭이 없다. 추가 기능은 소유자 PC 에 깔린다.
 
 예제: [examples/extensions/slide-numbers](../examples/extensions/slide-numbers) (모든 슬라이드에 번호 넣기 · 지우기).

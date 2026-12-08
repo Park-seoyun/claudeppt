@@ -28,7 +28,7 @@ use std::time::{Duration, Instant};
 type R<T> = Result<T, String>;
 
 const COMMANDS: &[&str] = &[
-	"help", "skill", "paths", "status", "list", "info", "log", "commit", "restore", "pack", "unpack", "add", "remove", "move",
+	"help", "skill", "paths", "migrate-data", "status", "list", "info", "log", "commit", "restore", "pack", "unpack", "add", "remove", "move",
 	"launch", "open", "new", "import", "export", "shot", "inspect", "check", "audit", "release", "style", "pins", "gen",
 ];
 
@@ -44,6 +44,7 @@ const HELP: &str = "Decko CLI — 출력은 JSON 하나. 쪽 번호는 1부터.
                                      에이전트 스킬 「decko」를 설치한다 (기본 claude: ~/.claude/skills/decko ·
                                      codex: ~/.agents/skills · gemini: ~/.gemini/skills · --to 는 그 밖의 폴더)
   paths                              저장 폴더 · 앱 데이터 · 실행 파일 위치
+  migrate-data <이전 앱 식별자>       앱을 모두 종료한 뒤 이전 앱 데이터를 옮긴다 (새 폴더가 이미 있으면 중단)
   list                               저장 폴더의 덱 목록 (최근 고친 순)
   info                               덱 목차 · 지금 판 · 릴리즈 · 남은 핀 수
   log [-n 20]                        판 이력 (v<n> = 커밋 수)
@@ -147,6 +148,7 @@ fn run(cmd: &str, a: &Args) -> R<Value> {
 			"library": library(),
 			"control": control::control_file(),
 		})),
+		"migrate-data" => crate::legacy::migrate_app_data(a.pos(0).ok_or("이전 앱 데이터 폴더 이름(앱 식별자)이 필요하다")?),
 		"skill" => skill(a),
 		"list" => list(),
 		"info" => info(&deck_dir(a)?),

@@ -65,7 +65,7 @@
 Windows 10 · 11, [Claude Code](https://claude.com/claude-code), [Git](https://git-scm.com)이 필요해요. 에이전트는 [Codex CLI](https://developers.openai.com/codex/cli)나 [Gemini CLI](https://github.com/google-gemini/gemini-cli)로 바꿀 수 있어요.
 
 > [!NOTE]
-> ClaudePPT의 새 이름이에요. 업데이트하면 덱과 설정이 그대로 옮겨져요.
+> ClaudePPT의 새 이름이에요. 기존 덱은 제자리에 남아요. 앱 식별자가 다른 버전에서 업데이트한다면 [앱 데이터 이전](docs/reference.md#앱-데이터-이전)으로 설정과 추가 기능을 가져오세요.
 
 ### macOS 빌드 (Apple Silicon)
 
